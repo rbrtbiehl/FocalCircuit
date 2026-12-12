@@ -19,7 +19,7 @@ Copy for each tested configuration. Use synthetic or consented images. Record bu
 
 Record actual sheet order, outstanding defects, operator approval and release decision.
 
-## Tester release gate · 0.1.0-alpha.3
+## Tester release gate · 0.1.0-alpha.4
 
 This is an attended engineering trial. Do not run it at a paid event until all relevant rows above pass with actual equipment. Automated coverage includes simulation, fault injection, QR decoding, file checks, a model startup check and UI actions. None of the physical rows above have been signed off.
 
@@ -37,6 +37,8 @@ For each OS, use a consenting test subject and a staging site. Try both 4x6 and 
 For bug reports include OS, version, printer queue, media, camera body and firmware, steps, expected and actual outcome, and the last visible stage. Redact guest images, names, URLs, IDs and credentials.
 
 ### Failure drills
+
+- On the a7R IV use Single Shooting and JPEG Fine. Verify that the 800 ms software hold focuses and transfers exactly one image each for the setup shutter, F8, main shutter and mirror shutter. Try 1200 ms, restart, and check the saved setting. Check Quick tap with pre-focus. Check that losing Remote focus ends the hold and never retries. Inspect the folder before attempting another exposure.
 
 - In Sony Remote disable Viewer previews. Verify the physical shutter, top-row 1 in Remote, and Shutter and F8 in FocalCircuit separately. Expect exactly one JPEG each. Confirm one ARW-only transfer warns and RAW plus JPEG imports once. Check focus after the transfer.
 - Verify a moving Windows mirror, toggle the Sony feed, resize, take one shot, check return to review and disconnect. Test minimized and closed Remote. No shortcut should run against another application.

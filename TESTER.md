@@ -1,6 +1,8 @@
-# FocalCircuit 0.1.0-alpha.3
+# FocalCircuit 0.1.0-alpha.4
 
-**New in this build** — clickable printer indicators, driver preferences, a photo history with large previews, ARW warnings and experimental Windows controls for Sony Remote. In Sony Remote disable **Tools → Settings → Preview → Display preview in Viewer**. Select full-size JPEG Fine on the camera. Verify the camera shutter, **1** and **Ctrl+L** inside Remote first. Leave Remote open and restored. FocalCircuit mirrors the Remote window and uses its keyboard shortcuts. Report missing or duplicate exposures before continuing.
+**Windows autofocus trial.** Set the camera to **Single Shooting** before testing. FocalCircuit now holds the Sony Remote photo key for up to 800 ms per software trigger. Change **Hotkey → Sony autofocus hold** and click **Save shortcut**. Single-click Shutter or tap F8 once. Confirm exactly one sharp JPEG arrives. The hold is timed and cannot detect focus lock. Continuous shooting can produce multiple exposures. The physical shutter is unchanged.
+
+In Sony Remote disable **Tools → Settings → Preview → Display preview in Viewer**. Select full-size JPEG Fine on the camera. Verify the camera shutter, holding **1** and toggling live view with **Ctrl+L** inside Remote first. Leave Remote open and restored. FocalCircuit mirrors the Remote window and uses its keyboard shortcuts. Report missing or duplicate exposures before continuing.
 
 **WordPress is optional.** Close the previous app and extract this build to a new folder. In **Shoot setup**, use **Print only** for one or two physical printers, **Test** for files only or **Live** for WordPress and QR delivery. Print-only orders and reprints never enter the upload queue. Use Fixed or Local Auto to keep AI processing offline.
 

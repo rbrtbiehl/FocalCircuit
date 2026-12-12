@@ -5,9 +5,14 @@ keyboard commands, no desktop recording and no automatic shutter retries.
 """
 
 import ctypes as ct
+import threading
 import time
 from ctypes import wintypes as wt
 from pathlib import PureWindowsPath
+
+DEFAULT_HOLD_MS = 800
+MAX_HOLD_MS = 3000
+_sending = threading.Lock()
 
 
 def is_remote(executable):
@@ -97,8 +102,38 @@ def shortcut_inputs(command):
     return result
 
 
-def send_shortcut(command, owner):
-    """Activate the verified Remote window, send once, then return to the operator."""
+def _hold_photo(user, inputs, hold_ms, focused, cancelled):
+    """One down and one up. Even a lost window must not leave 1 held."""
+    if user.SendInput(1, ct.byref(inputs[0]), ct.sizeof(_Input)) != 1:
+        raise RuntimeError("Windows declined the shutter key. Check Remote.")
+    try:
+        end = time.monotonic() + hold_ms / 1000
+        while not cancelled():
+            remaining = end - time.monotonic()
+            if remaining <= 0 or not focused():
+                break
+            time.sleep(min(0.025, remaining))
+    finally:
+        if user.SendInput(1, ct.byref(inputs[1]), ct.sizeof(_Input)) != 1:
+            raise RuntimeError(
+                "Windows could not release 1. Check the keyboard and camera state before continuing."
+            )
+
+
+def send_shortcut(command, owner, *, hold_ms=DEFAULT_HOLD_MS, cancelled=lambda: False):
+    """Reject overlapping commands instead of queuing a second exposure."""
+    if type(hold_ms) is not int or not 0 <= hold_ms <= MAX_HOLD_MS:
+        raise ValueError("Shutter hold must be between 0 and 3000 ms.")
+    if not _sending.acquire(blocking=False):
+        raise RuntimeError("Wait for the current Sony command to finish.")
+    try:
+        if not cancelled():
+            _send(command, owner, hold_ms, cancelled)
+    finally:
+        _sending.release()
+
+
+def _send(command, owner, hold_ms, cancelled):
     import win32api
     import win32gui
 
@@ -108,13 +143,17 @@ def send_shortcut(command, owner):
     if not owner or win32gui.GetForegroundWindow() != owner:
         raise RuntimeError("Keep FocalCircuit active and try the shortcut again.")
     # A custom hotkey may still have Control or Shift pressed.
-    modifiers = (0x10, 0x11, 0x12, 0x5B, 0x5C)
+    modifiers = (0x10, 0x11, 0x12, 0x5B, 0x5C, 0x31)
     for _ in range(25):
         if not any(win32api.GetAsyncKeyState(k) & 0x8000 for k in modifiers):
             break
         time.sleep(0.02)
     else:
-        raise RuntimeError("Release modifier keys before using the Sony shortcut.")
+        raise RuntimeError(
+            "Release 1 and modifier keys before using the Sony shortcut."
+        )
+    if cancelled():
+        return
     if win32gui.GetForegroundWindow() != owner:
         raise RuntimeError("Focus changed. No command sent.")
     try:
@@ -126,7 +165,17 @@ def send_shortcut(command, owner):
             raise RuntimeError(
                 "Cannot activate Sony Remote. Use the camera shutter or Remote directly."
             )
-        if user.SendInput(len(inputs), inputs, ct.sizeof(_Input)) != len(inputs):
+        if cancelled():
+            return
+        if command == "photo" and hold_ms:
+            _hold_photo(
+                user,
+                inputs,
+                hold_ms,
+                lambda: win32gui.GetForegroundWindow() == target,
+                cancelled,
+            )
+        elif user.SendInput(len(inputs), inputs, ct.sizeof(_Input)) != len(inputs):
             raise RuntimeError(
                 "Windows did not accept the Sony shortcut. Check Remote before retrying."
             )

@@ -119,11 +119,47 @@ class DesktopTests(unittest.TestCase):
             h.release()
             h.release()
             self.wait(lambda: send.called)
-            send.assert_called_once_with("photo", int(h.winId()))
+            send.assert_called_once()
+            self.assertEqual(send.call_args.args, ("photo", int(h.winId())))
+            self.assertEqual(send.call_args.kwargs["hold_ms"], 800)
+            cancelled = send.call_args.kwargs["cancelled"]
+            self.assertFalse(cancelled())
             self.assertFalse(h.trigger.isEnabled())
             with patch.object(h, "run"):
                 h.receive(jpeg(), "USB")
-            self.assertTrue(h.trigger.isEnabled())
+            self.assertTrue(cancelled())
+            self.wait(h.trigger.isEnabled)
+
+    def test_shutter_settings_persist(self):
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QPushButton, QSpinBox
+
+        values = []
+
+        def change():
+            dlg = self.app.activeModalWidget()
+            try:
+                spin = dlg.findChild(QSpinBox, "sonyHold")
+                values.append((spin.value(), spin.maximum()))
+                spin.setValue(1250)
+                next(
+                    b
+                    for b in dlg.findChildren(QPushButton)
+                    if b.text() == "Save shortcut"
+                ).click()
+            finally:
+                if dlg.isVisible():
+                    dlg.reject()
+
+        with patch("app.sys.platform", "win32"):
+            QTimer.singleShot(30, change)
+            self.h.key_dialog()
+        self.assertEqual(values, [(800, 3000)])
+        self.assertEqual(self.h.hold_ms, 1250)
+        self.h.close()
+        self.h.station.db.close()
+        self.h = Window(self.tmp.name)
+        self.assertEqual(self.h.hold_ms, 1250)
 
     def test_raw_only_warns_and_raw_plus_jpeg_imports_once(self):
         folder = Path(self.tmp.name)
@@ -196,9 +232,104 @@ class BridgeTests(unittest.TestCase):
                 sony.send_shortcut("photo", 7)
             user.SendInput.assert_not_called()
             ui.GetForegroundWindow.side_effect = [7, 7, 8, 8]
-            sony.send_shortcut("photo", 7)
+            sony.send_shortcut("photo", 7, hold_ms=0)
             user.SendInput.assert_called_once()
             ui.SetForegroundWindow.assert_called_with(7)
+
+    def test_timed_shutter_down_once_and_release(self):
+        calls = []
+        user = Mock()
+        now = [0.0]
+
+        def send(n, pointer, size):
+            key = ct.cast(pointer, ct.POINTER(sony._Input)).contents.data.key
+            calls.append((key.vk, key.flags, n, now[0]))
+            return 1
+
+        user.SendInput.side_effect = send
+
+        def sleep(seconds):
+            now[0] += seconds
+
+        with (
+            patch.object(sony.time, "monotonic", side_effect=lambda: now[0]),
+            patch.object(sony.time, "sleep", side_effect=sleep),
+        ):
+            sony._hold_photo(
+                user, sony.shortcut_inputs("photo"), 800, lambda: True, lambda: False
+            )
+        self.assertEqual(calls, [(49, 0, 1, 0.0), (49, 2, 1, 0.8)])
+
+    def test_release_on_focus_loss_error_and_cancellation(self):
+        for lost, stopped in [(True, False), (False, True), (False, False)]:
+            user = Mock()
+            user.SendInput.return_value = 1
+            inputs = sony.shortcut_inputs("photo")
+            check = Mock(return_value=not lost)
+            if lost or stopped:
+                sony._hold_photo(user, inputs, 3000, check, lambda: stopped)
+            else:
+                check.side_effect = OSError("Closed window")
+                with self.assertRaises(OSError):
+                    sony._hold_photo(user, inputs, 3000, check, lambda: False)
+            self.assertEqual(
+                [
+                    ct.cast(c.args[1], ct.POINTER(sony._Input)).contents.data.key.flags
+                    for c in user.SendInput.call_args_list
+                ],
+                [0, 2],
+            )
+        with patch.object(sony, "_send") as inner:
+            sony.send_shortcut("photo", 7, cancelled=lambda: True)
+            inner.assert_not_called()
+            for duration in (-1, 3001, 1.1):
+                with self.assertRaises(ValueError):
+                    sony.send_shortcut("photo", 7, hold_ms=duration)
+
+    def test_live_view_unchanged_during_autofocus_update(self):
+        ui, api, user = Mock(), Mock(), Mock()
+        ui.IsIconic.return_value = False
+        api.GetAsyncKeyState.return_value = 0
+        ui.GetForegroundWindow.side_effect = [7, 7, 8, 8]
+        user.SendInput.return_value = 4
+        with (
+            patch.dict(sys.modules, {"win32gui": ui, "win32api": api}),
+            patch.object(sony, "remote_window", return_value=8),
+            patch.object(ct, "WinDLL", return_value=user, create=True),
+        ):
+            sony.send_shortcut("live", 7)
+        user.SendInput.assert_called_once()
+        self.assertEqual(user.SendInput.call_args.args[0], 4)
+
+    def test_photo_receipt_cancels_hold_and_blocks_second_press(self):
+        ui, api, user = Mock(), Mock(), Mock()
+        ui.IsIconic.return_value = False
+        api.GetAsyncKeyState.return_value = 0
+        current = [7]
+        ui.GetForegroundWindow.side_effect = lambda: current[0]
+        ui.SetForegroundWindow.side_effect = lambda window: current.__setitem__(
+            0, window
+        )
+        keys = []
+
+        def send(count, ptr, size):
+            keys.append(ct.cast(ptr, ct.POINTER(sony._Input)).contents.data.key.flags)
+            if len(keys) == 1:
+                with self.assertRaisesRegex(RuntimeError, "current Sony command"):
+                    sony.send_shortcut("photo", 7)
+            return 1
+
+        user.SendInput.side_effect = send
+        with (
+            patch.dict(sys.modules, {"win32gui": ui, "win32api": api}),
+            patch.object(sony, "remote_window", return_value=8),
+            patch.object(ct, "WinDLL", return_value=user, create=True),
+            patch.object(sony.time, "sleep") as sleep,
+        ):
+            sony.send_shortcut("photo", 7, hold_ms=3000, cancelled=lambda: bool(keys))
+            self.assertEqual(keys, [0, 2])
+            self.assertEqual(current[0], 7)
+            self.assertEqual(sleep.call_count, 2)
 
     def test_printer_checks_report_specific_reason(self):
         d = printers.Windows.__new__(printers.Windows)

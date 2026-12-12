@@ -3,6 +3,7 @@
 import io
 import json
 import shutil
+import sys
 import time
 import uuid
 from urllib.parse import urlsplit
@@ -163,11 +164,14 @@ class Setup(QDialog):
         p.addWidget(self.start)
         p = page(
             "Connect and test the shutter",
-            "Choose JPEG Fine. In Sony Remote turn off Display preview in Viewer under Tools → Settings → Preview. Choose Sony USB folder, then press the physical shutter. Linux also supports direct USB.",
+            "Choose JPEG Fine and Single Shooting. In Sony Remote turn off Display preview in Viewer under Tools → Settings → Preview. Choose Sony USB folder, then press the physical shutter. Linux also supports direct USB.",
         )
         self.cam = label(h.camera.text())
         h.cam.status.connect(self.cam.setText)
-        p.addWidget(self.cam)
+        if sys.platform == "win32":
+            row(p, self.cam, button("Shutter settings", h.key_dialog))
+        else:
+            p.addWidget(self.cam)
         row(
             p,
             button("USB", h.usb),
@@ -335,6 +339,8 @@ class Setup(QDialog):
 
     def reject(self):
         if not self.busy:
+            if self.armed:
+                self.h.end_trigger()
             super().reject()
 
     def login(self):

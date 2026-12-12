@@ -1,8 +1,8 @@
 # FocalCircuit
 
-Windows and Linux desktop photo station · tester build 0.1.0-alpha.3
+Windows and Linux desktop photo station · tester build 0.1.0-alpha.4
 
-**[Download for Windows x64 (.zip)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.1.0-alpha.3/FocalCircuit-Windows-x64.zip)** · [Linux x64 (.tar.gz)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.1.0-alpha.3/FocalCircuit-Linux-x64.tar.gz) · [Release files and checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.1.0-alpha.3)
+**[Download for Windows x64 (.zip)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.1.0-alpha.4/FocalCircuit-Windows-x64.zip)** · [Linux x64 (.tar.gz)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.1.0-alpha.4/FocalCircuit-Linux-x64.tar.gz) · [Release files and checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.1.0-alpha.4)
 
 Sign in to GitHub with access to this private project. If you use the release page, expand **Assets**. The green **Code → Download ZIP** button downloads source code only.
 
@@ -17,7 +17,8 @@ Sign in to GitHub with access to this private project. If you use the release pa
 ### Sony Remote, printers and photos
 
 - **Keep the station visible.** In Sony Remote open **Tools → Settings → Preview** and clear **Display preview in Viewer**. Disable any selected external preview app. Keep Remote open and restored. Set the camera to full-size JPEG Fine. A new ARW without a matching JPEG triggers a warning.
-- **Shutter and live view.** Check that **1** takes a picture and **Ctrl+L** toggles the feed in Remote itself. Choose **Sony USB folder** before using the shutter. On Windows, **Live view** mirrors the Remote window. Click **Toggle Sony feed** only if the feed is hidden. The mirror closes on a new JPEG. Both Windows controls are experimental and require the Sony app. See [Sony's shortcuts](https://support.d-imaging.sony.co.jp/app/imagingedge/en/instruction/6_3_keyboard_shortcuts.php).
+- **Shutter and autofocus.** Set **Drive Mode → Single Shooting** before using the software shutter. Confirm that holding **1** takes one picture in Remote. Choose **Sony USB folder**. On Windows a single click on Shutter or a tap of F8 holds the Sony key for up to 800 ms. Adjust **Hotkey → Sony autofocus hold** and save. It is a timer and cannot confirm focus lock. The physical shutter works independently.
+- **Live view.** In Remote, **Ctrl+L** toggles the camera feed. In FocalCircuit, **Live view** mirrors the Remote window. Click **Toggle Sony feed** only if the feed is hidden. The mirror closes on a new JPEG. Both Windows controls are experimental and require the Sony app. See [Sony's shortcuts](https://support.d-imaging.sony.co.jp/app/imagingedge/en/instruction/6_3_keyboard_shortcuts.php).
 - **Printers.** Click **Printers** or a printer status light. Select a queue, open **Printing preferences**, set borderless photo stock and save. Repeat for each printer, select the pool, check media and apply the output mode.
 - **Photos.** Click **Photos** or **Print queue** for a searchable list and large preview. Select a pending image and click **Review photo** to work on it. Browsing past jobs does not send a print.
 

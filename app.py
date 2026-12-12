@@ -5,6 +5,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 
 from PIL import Image
 from PySide6.QtCore import (
@@ -57,7 +58,7 @@ import portrait
 import printers
 from assistance import TIPS, Context, guide
 from camera import Camera
-from sony_windows import Mirror, send_shortcut
+from sony_windows import DEFAULT_HOLD_MS, MAX_HOLD_MS, Mirror, send_shortcut
 from station import (
     OUTPUT_LABELS,
     PRINT_ONLY,
@@ -189,7 +190,7 @@ class Window(QMainWindow):
 
     def __init__(self, root):
         super().__init__()
-        self.setWindowTitle("FocalCircuit   /   Event station   •   0.1.0-alpha.3")
+        self.setWindowTitle("FocalCircuit   /   Event station   •   0.1.0-alpha.4")
         self.setWindowIcon(QIcon(str(BASE / "icon.svg")))
         screen = self.screen().availableGeometry()
         self.resize(min(1270, screen.width() - 24), min(790, screen.height() - 48))
@@ -238,6 +239,10 @@ class Window(QMainWindow):
         self.shutter_shortcut.setAutoRepeat(False)
         self.shutter_shortcut.activated.connect(self.shortcut_release)
         self.trigger_pending = None
+        self.sony_busy = False
+        self.hold_ms = self.preset.get("sony_hold_ms", DEFAULT_HOLD_MS)
+        if type(self.hold_ms) is not int or not 0 <= self.hold_ms <= MAX_HOLD_MS:
+            self.hold_ms = DEFAULT_HOLD_MS
         self.set_key(self.preset.get("hotkey", "F8"), False)
         self.live = button("Live view", self.toggle)
         self.live.setCheckable(True)
@@ -535,7 +540,7 @@ class Window(QMainWindow):
         folder = self.root / j.get("capture", j["id"]) if j else self.root
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
-    def set_key(self, text, save=True):
+    def set_key(self, text, save=True, hold_ms=None):
         seq = QKeySequence.fromString(text, QKeySequence.PortableText)
         if seq.count() != 1 or seq[0].key() in (
             Qt.Key_F1,
@@ -550,22 +555,49 @@ class Window(QMainWindow):
             )
         self.shutter_shortcut.setKey(seq)
         self.trigger.setText("●  Shutter   " + seq.toString(QKeySequence.NativeText))
+        if hold_ms is not None:
+            self.hold_ms = hold_ms
+        if sys.platform == "win32":
+            self.trigger.setToolTip(
+                f"Sony Remote • hold 1 for {self.hold_ms} ms. Use Single Shooting. Adjust in Hotkey."
+            )
         if save:
             self.preset["hotkey"] = seq.toString(QKeySequence.PortableText)
+            self.preset["sony_hold_ms"] = self.hold_ms
             atomic(self.settings, json.dumps(self.preset).encode())
 
     def key_dialog(self):
-        dlg = QDialog(self)
-        dlg.setWindowTitle("Shutter shortcut")
+        dlg = QDialog(self.wizard or self)
+        dlg.setWindowTitle("Shutter settings")
         layout = QVBoxLayout(dlg)
         layout.addWidget(label("Press one key or combination. The default is F8."))
         edit = QKeySequenceEdit(self.shutter_shortcut.key())
         edit.setMaximumSequenceLength(1)
         layout.addWidget(edit)
+        hold = None
+        if sys.platform == "win32":
+            hold = QSpinBox()
+            hold.setObjectName("sonyHold")
+            hold.setRange(0, MAX_HOLD_MS)
+            hold.setSingleStep(100)
+            hold.setSuffix(" ms")
+            hold.setSpecialValueText("Quick tap")
+            hold.setValue(self.hold_ms)
+            row(layout, label("Sony autofocus hold"), hold)
+            help_text = label(
+                "Set Drive Mode to Single Shooting. One click holds 1 in Sony Remote. "
+                "Start at 800 ms and increase if focus needs longer. Quick tap works for pre-focused shots. "
+                "This does not change the physical shutter."
+            )
+            help_text.setWordWrap(True)
+            layout.addWidget(help_text)
 
         def save():
             try:
-                self.set_key(edit.keySequence().toString(QKeySequence.PortableText))
+                self.set_key(
+                    edit.keySequence().toString(QKeySequence.PortableText),
+                    hold_ms=hold.value() if hold is not None else None,
+                )
             except ValueError as error:
                 QMessageBox.information(dlg, "Shortcut", str(error))
                 return
@@ -594,8 +626,14 @@ class Window(QMainWindow):
         if self.remote_view:
             self.remote_message.setText(text)
 
+    def end_trigger(self):
+        if self.trigger_pending is not None:
+            self.trigger_pending.set()
+            self.trigger_pending = None
+        self.trigger.setEnabled(not self.sony_busy)
+
     def release(self):
-        if self.trigger_pending:
+        if self.trigger_pending or self.sony_busy:
             return
 
         message = self.camera_message
@@ -610,26 +648,40 @@ class Window(QMainWindow):
         if self.cam.folder and sys.platform != "win32":
             message("Use the camera shutter or switch to direct USB control.")
             return
-        token = object()
+        token = Event()
         self.trigger_pending = token
         self.trigger.setEnabled(False)
 
         def timeout(
-            reason="No JPEG received. Check JPEG Fine, focus and the save folder. Try 1 in Sony Remote or use the camera shutter.",
+            reason="No JPEG received. Check camera and save folder before retrying. In Windows try a longer hold in Hotkey.",
         ):
             if token is self.trigger_pending:
-                self.trigger_pending = None
-                self.trigger.setEnabled(True)
+                self.end_trigger()
                 message(reason)
 
-        QTimer.singleShot(12000, timeout)
+        QTimer.singleShot(12000 + (self.hold_ms if self.cam.folder else 0), timeout)
         message("Waiting for the camera JPEG…")
         if self.cam.folder:
             owner = int((self.remote_view or self.wizard or self).winId())
+            hold_ms = self.hold_ms
+            self.sony_busy = True
+            message(f"Sony shutter • {hold_ms} ms • waiting for JPEG…")
+
+            def finished(error=None):
+                self.sony_busy = False
+                if error is not None:
+                    timeout("Sony Remote • " + str(error)[:170])
+                self.trigger.setEnabled(self.trigger_pending is None)
+
             self.run(
-                lambda: send_shortcut("photo", owner),
-                lambda _: None,
-                lambda e: timeout("Sony Remote • " + str(e)[:170]),
+                lambda: send_shortcut(
+                    "photo",
+                    owner,
+                    hold_ms=hold_ms,
+                    cancelled=lambda: token.is_set() or self.cam.stop.is_set(),
+                ),
+                lambda _: finished(),
+                finished,
             )
         else:
             self.cam.commands.put("capture")
@@ -700,7 +752,7 @@ class Window(QMainWindow):
         viewport.setMinimumSize(360, 240)
         layout.addWidget(viewport, 1)
         self.remote_message = label(
-            "Sony Remote mirror • If the feed is hidden, toggle it once. Leave Remote restored."
+            "Sony Remote mirror • If the picture moves, the feed is on. Toggle only if the feed is hidden. Leave Remote restored."
         )
         self.remote_message.setWordWrap(True)
         layout.addWidget(self.remote_message)
@@ -717,7 +769,7 @@ class Window(QMainWindow):
             self.run(
                 lambda: send_shortcut("live", owner),
                 lambda _: finished(
-                    "Check the live image in Remote. Ctrl+L toggles it on or off."
+                    "Ctrl+L sent • Sony Remote switches the live feed on or off. Check for a moving picture."
                 ),
                 lambda e: finished(str(e)),
             )
@@ -796,12 +848,11 @@ class Window(QMainWindow):
         )
 
     def receive(self, data, source):
+        self.end_trigger()
         if self.remote_view:
             self.remote_view.close()
         self.lights.last_shot = time.monotonic()
         self.lights.refresh()
-        self.trigger_pending = None
-        self.trigger.setEnabled(True)
         if self.wizard and self.wizard.armed:
             self.wizard.receive(data)
             return
@@ -1241,8 +1292,7 @@ class Window(QMainWindow):
     def camera_change(self, text):
         if text.startswith("Disconnected"):
             self.lights.last_shot = 0
-            self.trigger_pending = None
-            self.trigger.setEnabled(True)
+            self.end_trigger()
             self.ready.setText("Check camera")
 
     def setup_shoot(self):
@@ -1637,6 +1687,7 @@ class Window(QMainWindow):
             self.note.setText("Wait for current output jobs to settle before closing.")
             event.ignore()
             return
+        self.end_trigger()
         if self.remote_view:
             self.remote_view.close()
         self.timer.stop()
