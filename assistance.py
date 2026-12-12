@@ -25,6 +25,7 @@ TIPS = {
     "Sony USB folder": "Select the local output folder of your USB tether software. Only new JPEGs will be received.",
     "Disconnect": "Release the camera connection. Check pending file transfers first.",
     "Live view": "Windows mirrors Sony Remote. Keep Remote open and restored. Linux uses a direct USB preview.",
+    "Keep on top": "Keep FocalCircuit above ordinary windows during capture. Maximize the station and disable Viewer previews in Sony Remote. Show Remote temporarily releases this setting.",
     "Toggle Sony feed": "Send Ctrl+L once to the Sony Remote window. It toggles live view on or off.",
     "Show Remote": "Bring Sony Remote to the front so you can check that the picture is moving.",
     "Reconnect": "Try the selected preview method again. This does not trigger the camera.",

@@ -141,7 +141,7 @@ class Recovery(QDialog):
             if sys.platform == "win32"
             else "http://localhost:631/printers/"
         )
-        if not QDesktopServices.openUrl(QUrl(url)):
+        if not self.h.open_external(QDesktopServices.openUrl, QUrl(url)):
             self.info.setText(
                 "Open your OS printer settings or Canon maintenance utility."
             )

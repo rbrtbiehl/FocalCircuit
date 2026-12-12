@@ -103,6 +103,24 @@ def show_sony():
     win32gui.SetForegroundWindow(hwnd)
 
 
+def pin_station(hwnd, enabled):
+    """Change only our station's z-order. Keep its HWND and keyboard focus intact."""
+    import win32con
+    import win32gui
+
+    if not hwnd:
+        raise ValueError("The station window is not open.")
+    win32gui.SetWindowPos(
+        hwnd,
+        win32con.HWND_TOPMOST if enabled else win32con.HWND_NOTOPMOST,
+        0,
+        0,
+        0,
+        0,
+        win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE,
+    )
+
+
 class _Key(ct.Structure):
     _fields_ = [
         ("vk", wt.WORD),

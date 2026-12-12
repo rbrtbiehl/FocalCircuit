@@ -58,7 +58,7 @@ import portrait
 import printers
 from assistance import TIPS, Context, guide
 from camera import Camera
-from sony_windows import DEFAULT_HOLD_MS, MAX_HOLD_MS, send_shortcut
+from sony_windows import DEFAULT_HOLD_MS, MAX_HOLD_MS, pin_station, send_shortcut
 from station import (
     OUTPUT_LABELS,
     PRINT_ONLY,
@@ -191,7 +191,7 @@ class Window(QMainWindow):
     def __init__(self, root):
         super().__init__()
         self.setWindowTitle(
-            "FocalCircuit   •   Alpha 5   /   Event station   (0.1.0-alpha.5)"
+            "FocalCircuit   •   Alpha 6   /   Event station   (0.1.0-alpha.6)"
         )
         self.setWindowIcon(QIcon(str(BASE / "icon.svg")))
         screen = self.screen().availableGeometry()
@@ -269,6 +269,16 @@ class Window(QMainWindow):
         self.ready = label("Setup not verified")
         self.pause = button("Pause output", self.toggle_pause)
         self.pause.setCheckable(True)
+        self.keep_on_top = QCheckBox("Keep on top")
+        self.keep_on_top.setToolTip(TIPS["Keep on top"])
+        if sys.platform != "win32":
+            self.keep_on_top.hide()
+        self.keep_on_top.clicked.connect(self.change_pin)
+        self.pin_suspended = False
+        self.pin_return = QTimer(self)
+        self.pin_return.setSingleShot(True)
+        self.pin_return.timeout.connect(self.resume_pin)
+        QApplication.instance().applicationStateChanged.connect(self.resume_pin)
         self.cam.status.connect(self.camera_change)
         row(
             box,
@@ -278,6 +288,7 @@ class Window(QMainWindow):
             button("Pickup", self.pickup),
             self.pause,
             button("Hotkey", self.key_dialog),
+            self.keep_on_top,
             button("Help • F1", guide),
         )
         self.controls = QWidget()
@@ -522,6 +533,63 @@ class Window(QMainWindow):
         self.sync()
         self.refresh()
         self.next_job()
+        if sys.platform == "win32" and self.preset.get("keep_on_top") is True:
+            self.keep_on_top.setChecked(True)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.keep_on_top.isChecked() and not self.pin_suspended:
+            self.apply_pin(True)
+
+    def apply_pin(self, enabled):
+        try:
+            pin_station(int(self.winId()), enabled)
+            return True
+        except Exception as exc:
+            self.camera_message("Cannot change Keep on top • " + str(exc)[:150])
+            self.keep_on_top.setChecked(not enabled)
+            return False
+
+    def change_pin(self, enabled):
+        self.pin_suspended = False
+        if not self.apply_pin(enabled):
+            return
+        self.preset["keep_on_top"] = enabled
+        try:
+            atomic(self.settings, json.dumps(self.preset).encode())
+        except OSError as exc:
+            self.camera_message(
+                "Window setting changed for this session only • " + str(exc)[:150]
+            )
+            return
+        self.note.setText(
+            "Station pinned • Maximize FocalCircuit and turn off Viewer previews in Sony Remote."
+            if enabled
+            else "Station unpinned"
+        )
+
+    def open_external(self, action, *args):
+        # Only explicit requests such as Show Remote or printer settings can
+        # suspend the pin. Camera shortcuts and physical shots never do.
+        if self.keep_on_top.isChecked() and not self.pin_suspended:
+            self.pin_suspended = self.apply_pin(False)
+        try:
+            return action(*args)
+        finally:
+            if self.pin_suspended:
+                # Also recover if the external program never takes focus.
+                self.pin_return.start(1800)
+
+    def resume_pin(self, *_):
+        if (
+            self.pin_suspended
+            and self.isVisible()
+            and QApplication.applicationState() == Qt.ApplicationActive
+        ):
+            self.pin_return.stop()
+            self.pin_suspended = False
+            if self.keep_on_top.isChecked():
+                self.apply_pin(True)
 
     def run(self, fn, success, failure=None, intake=False, delivery=False):
         future = (
@@ -541,7 +609,7 @@ class Window(QMainWindow):
     def open_folder(self):
         j = self.get_selected()
         folder = self.root / j.get("capture", j["id"]) if j else self.root
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+        self.open_external(QDesktopServices.openUrl, QUrl.fromLocalFile(str(folder)))
 
     def set_key(self, text, save=True, hold_ms=None):
         seq = QKeySequence.fromString(text, QKeySequence.PortableText)
@@ -1189,7 +1257,7 @@ class Window(QMainWindow):
                 return
             name = queues.currentItem().text()
         try:
-            printers.open_preferences(name)
+            self.open_external(printers.open_preferences, name)
             self.camera_message(
                 "Check stock, Standard quality and borderless printing. Save settings, then check media again."
             )

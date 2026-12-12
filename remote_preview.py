@@ -2,7 +2,7 @@
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QImage, QPixmap, QShortcut
-from PySide6.QtWidgets import QDialog, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QCheckBox, QDialog, QPushButton, QVBoxLayout
 
 from sony_windows import Mirror, WindowFrames, send_shortcut, show_sony
 
@@ -47,8 +47,14 @@ class RemotePreview(QDialog):
         self.shortcut = QShortcut(host.shutter_shortcut.key(), self)
         self.shortcut.setAutoRepeat(False)
         self.shortcut.activated.connect(host.shortcut_release)
+        self.keep_on_top = QCheckBox("Keep on top")
+        self.keep_on_top.setToolTip(host.keep_on_top.toolTip())
+        self.keep_on_top.setChecked(host.keep_on_top.isChecked())
+        self.keep_on_top.clicked.connect(lambda: host.keep_on_top.click())
+        host.keep_on_top.toggled.connect(self.keep_on_top.setChecked)
         row(
             layout,
+            self.keep_on_top,
             self.feed,
             button("Shutter", host.release, True),
             button("Back to review", self.close),
@@ -150,7 +156,7 @@ class RemotePreview(QDialog):
 
     def bring_forward(self):
         try:
-            show_sony()
+            self.host.open_external(show_sony)
             self.message.setText(
                 "Check for motion in Sony Remote. Return here and click Reconnect."
             )

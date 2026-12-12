@@ -102,8 +102,9 @@ class Gallery(QDialog):
     def open_folder(self):
         j = self.selection()
         if j:
-            QDesktopServices.openUrl(
-                QUrl.fromLocalFile(str(self.h.root / j.get("capture", j["id"])))
+            self.h.open_external(
+                QDesktopServices.openUrl,
+                QUrl.fromLocalFile(str(self.h.root / j.get("capture", j["id"]))),
             )
 
     def open_review(self):

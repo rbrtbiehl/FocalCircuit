@@ -1,6 +1,6 @@
 # Before you run FocalCircuit on Windows
 
-For the [portable Alpha 5 trial](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.1.0-alpha.5). Start with the camera. The Windows build watches the folder where Sony Remote saves JPEGs. [Sony's current requirements](https://support.d-imaging.sony.co.jp/app/imagingedge/en/) list Windows 11 on Intel or AMD. A Windows 10 laptop still needs a real transfer test even if FocalCircuit opens.
+For the [portable Alpha 6 trial](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.1.0-alpha.6). Start with the camera. The Windows build watches the folder where Sony Remote saves JPEGs. [Sony's current requirements](https://support.d-imaging.sony.co.jp/app/imagingedge/en/) list Windows 11 on Intel or AMD. A Windows 10 laptop still needs a real transfer test even if FocalCircuit opens.
 
 ## 1. Check the laptop without installing anything
 
@@ -57,7 +57,7 @@ For a live preview trial, check that a moving picture appears in **Remote**. Pre
 
 ## 3. Optional offline check of the portable app
 
-Download the Windows x64 ZIP and SHA256SUMS from the private release. Compare the ZIP's SHA-256 from `Get-FileHash .\FocalCircuit-Windows-x64-Alpha5.zip` with the Windows line in SHA256SUMS. Close earlier versions and extract the complete verified ZIP to a new directory. Open the new FocalCircuit-Alpha5 folder. In the folder containing `FocalCircuit.exe` and `_internal`, open PowerShell and run the following. The alpha is unsigned. Follow your computer's software policies.
+Download the Windows x64 ZIP and SHA256SUMS from the private release. Compare the ZIP's SHA-256 from `Get-FileHash .\FocalCircuit-Windows-x64-Alpha6.zip` with the Windows line in SHA256SUMS. Close earlier versions and extract the complete verified ZIP to a new directory. Open the new FocalCircuit-Alpha6 folder. In the folder containing `FocalCircuit.exe` and `_internal`, open PowerShell and run the following. The alpha is unsigned. Follow your computer's software policies.
 
 ```powershell
 (Start-Process -FilePath '.\FocalCircuit.exe' -ArgumentList '--self-test' -Wait -PassThru -ErrorAction Stop).ExitCode

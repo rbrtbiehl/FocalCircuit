@@ -54,24 +54,24 @@ jobs:
           cp -r packages/FocalCircuit-windows-latest/dist/FocalCircuit windows-stage
           test -f windows-stage/FocalCircuit.exe
           mkdir win
-          mv windows-stage win/FocalCircuit-Alpha5
+          mv windows-stage win/FocalCircuit-Alpha6
           cp GUIDE.md QUALIFICATION.md TESTER.md win/
-          (cd win && zip -qr ../FocalCircuit-Windows-x64-Alpha5.zip .)
-          unzip -tq FocalCircuit-Windows-x64-Alpha5.zip
-          sha256sum FocalCircuit-Linux-x64.tar.gz FocalCircuit-Windows-x64-Alpha5.zip > SHA256SUMS
+          (cd win && zip -qr ../FocalCircuit-Windows-x64-Alpha6.zip .)
+          unzip -tq FocalCircuit-Windows-x64-Alpha6.zip
+          sha256sum FocalCircuit-Linux-x64.tar.gz FocalCircuit-Windows-x64-Alpha6.zip > SHA256SUMS
       - name: Publish tester prerelease
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.1.0-alpha.5 FocalCircuit-Linux-x64.tar.gz FocalCircuit-Windows-x64-Alpha5.zip SHA256SUMS --prerelease --target "$GITHUB_SHA" --title "FocalCircuit 0.1.0-alpha.5 • Sony Remote live preview on Windows" --notes-file TESTER.md
+          gh release create v0.1.0-alpha.6 FocalCircuit-Linux-x64.tar.gz FocalCircuit-Windows-x64-Alpha6.zip SHA256SUMS --prerelease --target "$GITHUB_SHA" --title "FocalCircuit 0.1.0-alpha.6 • Keep FocalCircuit on top during Sony capture" --notes-file TESTER.md
       - name: Verify published Windows download
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          gh release download v0.1.0-alpha.5 -D verify -p FocalCircuit-Windows-x64-Alpha5.zip -p SHA256SUMS
+          gh release download v0.1.0-alpha.6 -D verify -p FocalCircuit-Windows-x64-Alpha6.zip -p SHA256SUMS
           cd verify
           sha256sum -c --ignore-missing SHA256SUMS
-          unzip -tq FocalCircuit-Windows-x64-Alpha5.zip
-          unzip -Z1 FocalCircuit-Windows-x64-Alpha5.zip | grep -Fx FocalCircuit-Alpha5/FocalCircuit.exe
+          unzip -tq FocalCircuit-Windows-x64-Alpha6.zip
+          unzip -Z1 FocalCircuit-Windows-x64-Alpha6.zip | grep -Fx FocalCircuit-Alpha6/FocalCircuit.exe
           cat SHA256SUMS

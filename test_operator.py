@@ -100,7 +100,7 @@ class DesktopTests(unittest.TestCase):
 
     def test_windows_live_button_opens_preview_with_or_without_a_folder(self):
         h = self.h
-        self.assertIn("Alpha 5", h.windowTitle())
+        self.assertIn("Alpha 6", h.windowTitle())
         with (
             patch("remote_preview.WindowFrames") as frames,
             patch("remote_preview.Mirror") as mirror,
@@ -185,6 +185,77 @@ class DesktopTests(unittest.TestCase):
             h.receive(jpeg(), "capture1")
             self.assertIsNone(h.remote_view)
             self.assertEqual(mirror.return_value.close.call_count, 2)
+
+    def test_keep_on_top_survives_capture_and_restarts(self):
+        h = self.h
+        with (
+            patch("app.pin_station") as pin,
+            patch("remote_preview.WindowFrames") as frames,
+            patch.object(h, "run"),
+        ):
+            frames.return_value.poll.return_value = None
+            h.show_remote()
+            d = h.remote_view
+            self.assertFalse(d.keep_on_top.isChecked())
+            d.keep_on_top.click()
+            pin.assert_called_once_with(int(h.winId()), True)
+            self.assertTrue(h.keep_on_top.isChecked())
+            self.assertTrue(h.preset["keep_on_top"])
+            h.receive(jpeg(), "physical-1")
+            self.assertIsNone(h.remote_view)
+            self.assertTrue(h.keep_on_top.isChecked())
+            pin.assert_called_once()
+            h.close()
+            h.station.db.close()
+            with patch("app.sys.platform", "win32"):
+                self.h = Window(self.tmp.name)
+                self.h.show()
+            self.assertTrue(self.h.keep_on_top.isChecked())
+            pin.assert_called_with(int(self.h.winId()), True)
+            self.h.keep_on_top.click()
+            pin.assert_called_with(int(self.h.winId()), False)
+            self.assertFalse(self.h.preset["keep_on_top"])
+
+    def test_show_remote_temporarily_releases_pin_and_recovers(self):
+        from PySide6.QtCore import Qt
+
+        h = self.h
+        with (
+            patch("app.pin_station") as pin,
+            patch("remote_preview.WindowFrames") as frames,
+            patch("remote_preview.show_sony") as show,
+            patch(
+                "app.QApplication.applicationState", return_value=Qt.ApplicationInactive
+            ) as state,
+        ):
+            frames.return_value.poll.return_value = None
+            h.keep_on_top.click()
+            h.show_remote()
+            self.assertTrue(h.remote_view.keep_on_top.isChecked())
+            h.remote_view.bring_forward()
+            show.assert_called_once()
+            self.assertTrue(h.pin_suspended)
+            h.resume_pin()
+            pin.assert_called_with(int(h.winId()), False)
+            state.return_value = Qt.ApplicationActive
+            h.resume_pin()
+            self.assertFalse(h.pin_suspended)
+            pin.assert_called_with(int(h.winId()), True)
+            self.assertFalse(h.pin_return.isActive())
+            h.keep_on_top.click()
+            self.assertFalse(h.remote_view.keep_on_top.isChecked())
+            pin.reset_mock()
+            h.remote_view.bring_forward()
+            pin.assert_not_called()
+            h.remote_view.close()
+
+    def test_pin_failure_keeps_station_usable(self):
+        h = self.h
+        with patch("app.pin_station", side_effect=OSError("Window unavailable")):
+            h.keep_on_top.click()
+            self.assertFalse(h.keep_on_top.isChecked())
+            self.assertIn("Window unavailable", h.note.text())
+            self.assertFalse(h.preset.get("keep_on_top"))
 
     def test_one_trigger_until_acknowledgment(self):
         h = self.h
@@ -308,6 +379,31 @@ class WindowsPreviewTests(unittest.TestCase):
             self.gui.EnableWindow(self.source, False)
             with self.assertRaisesRegex(ValueError, "busy"):
                 sony.remote_window()
+
+    def test_native_pin_during_preview_preserves_focus_and_source(self):
+        import win32con
+
+        def pinned(hwnd):
+            return bool(
+                self.gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
+                & win32con.WS_EX_TOPMOST
+            )
+
+        source_rect = self.gui.GetWindowRect(self.source)
+        dest_rect = self.gui.GetWindowRect(self.dest)
+        focus = self.gui.GetForegroundWindow()
+        try:
+            sony.pin_station(self.dest, True)
+            self.assertTrue(pinned(self.dest))
+            self.assertFalse(pinned(self.source))
+            self.assertEqual(self.gui.GetForegroundWindow(), focus)
+            self.assertEqual(self.gui.GetWindowRect(self.dest), dest_rect)
+            self.assertEqual(self.gui.GetWindowRect(self.source), source_rect)
+            self.assertTrue(self.gui.IsWindowVisible(self.source))
+            self.assertFalse(self.gui.IsIconic(self.source))
+        finally:
+            sony.pin_station(self.dest, False)
+        self.assertFalse(pinned(self.dest))
 
     def test_native_dwm_registration_and_update(self):
         with patch.object(sony, "remote_window", return_value=self.source):
