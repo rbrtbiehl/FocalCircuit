@@ -7,11 +7,11 @@
 
 **Capture. Print. Deliver.** Camera control, on-site printing, and QR delivery for event photographers.
 
-**Windows x64 portable beta · 0.6.1 • Beta 1**
+**Only current download: Windows x64 portable beta · 0.6.1 • Beta 1**
 
 **[Download for Windows x64 (.zip)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.1/FocalCircuit-Windows-x64-0.6.1-Beta1.zip)** · [Release files and checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.1)
 
-If you use the release page, expand **Assets**. The green **Code → Download ZIP** button downloads source code only.
+Older alpha releases, including Linux builds, are archived for reference. Use the Windows x64 beta above. On the release page, expand **Assets** to find the portable app and `SHA256SUMS`. GitHub’s **Source code** archives contain source files.
 
 ![Tethered camera, laptop, and event photo printer](docs/brand/event-station-hero.webp)
 
