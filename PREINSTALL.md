@@ -1,6 +1,6 @@
 # Before you run FocalCircuit on Windows
 
-For the [portable 0.6.1 • Beta 1 trial](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.1). Start with the camera. The Windows build watches the folder where Sony Remote saves JPEGs. [Sony's current requirements](https://support.d-imaging.sony.co.jp/app/imagingedge/en/) list Windows 11 on Intel or AMD. A Windows 10 laptop still needs a real transfer test even if FocalCircuit opens.
+For the [Windows setup 0.6.1 • Beta 2 trial](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.2). Start with the camera. The Windows build watches the folder where Sony Remote saves JPEGs. [Sony's current requirements](https://support.d-imaging.sony.co.jp/app/imagingedge/en/) list Windows 11 on Intel or AMD. A Windows 10 laptop still needs a real transfer test even if FocalCircuit opens.
 
 ## 1. Check the laptop without installing anything
 
@@ -55,15 +55,11 @@ Look for these results. A warning means the check needs attention or a manual ch
 
 For a live preview trial, check that a moving picture appears in **Remote**. Press **Ctrl+L** only if it is hidden. Keep Remote restored. [Windows window capture](https://learn.microsoft.com/en-us/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createforwindow) requires Windows 10 build 18362 or later. The **Windows thumbnail** option uses a separate method.
 
-## 3. Optional offline check of the portable app
+## 3. Verify and install the setup ZIP
 
-Download the Windows x64 ZIP and SHA256SUMS from the GitHub release. Compare the ZIP's SHA-256 from `Get-FileHash .\FocalCircuit-Windows-x64-0.6.1-Beta1.zip` with the Windows line in SHA256SUMS. Close earlier versions and extract the complete verified ZIP to a new directory. Open the new FocalCircuit-0.6.1-Beta1 folder. In the folder containing `FocalCircuit.exe` and `_internal`, open PowerShell and run the following. The beta is unsigned. Follow your computer's software policies.
+Download SHA256SUMS and the setup ZIP from the same release. Run `Get-FileHash .\FocalCircuit-Windows-x64-Setup-0.6.1-beta.2.zip` in PowerShell from the download folder. Proceed only if the SHA-256 matches. Install Python 3.12 x64 with the Windows Python launcher. Extract the setup ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run Setup.cmd with internet access to install packages from PyPI and the model from Google. After the self-test passes, open FocalCircuit.cmd.
 
-```powershell
-(Start-Process -FilePath '.\FocalCircuit.exe' -ArgumentList '--self-test' -Wait -PassThru -ErrorAction Stop).ExitCode
-```
-
-Expect exit code **0**. This uses a temporary station, simulated photo and virtual printers. It does not submit real prints or publish to WordPress.
+To repeat the offline self-test, run `.\.venv\Scripts\python.exe app.py --self-test` from the extracted folder in PowerShell. Expect exit code zero.
 
 ## 4. Verify the direct JPEG on site
 

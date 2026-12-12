@@ -15,7 +15,7 @@ from urllib.parse import urljoin, urlsplit
 
 import requests
 
-VERSION = "0.6.1-beta.1"
+VERSION = "0.6.1-beta.2"
 REPO = "rbrtbiehl/FocalCircuit"
 RELEASES = "https://github.com/" + REPO + "/releases"
 API = "https://api.github.com/repos/" + REPO + "/releases?per_page=100"
@@ -71,6 +71,13 @@ def select_release(releases, current=VERSION):
         version = tag[1:]
         key = version_key(version)
         if not key or key <= newest or (entry.get("prerelease") and key[3]):
+            continue
+        if any(
+            a.get("name") == f"FocalCircuit-Windows-x64-Setup-{version}.zip"
+            for a in entry.get("assets", [])
+        ):
+            newest = key
+            result = version
             continue
         assets = [
             a
@@ -259,7 +266,7 @@ def open_updates(host):
             box = QVBoxLayout(self)
             box.addWidget(label("Windows   /   " + display(VERSION), "heading"))
             info = label(
-                "Check GitHub for newer betas and stable builds. Updates install in a new folder under your Windows profile. Keep the old folder for rollback. Your photos and settings stay in place."
+                "Check GitHub for newer betas and stable builds. For setup ZIPs, open Releases and install in a fresh folder. Keep the old folder for rollback. Your photos and settings stay in place."
             )
             info.setWordWrap(True)
             box.addWidget(info)
@@ -335,6 +342,11 @@ def open_updates(host):
             self.finish_request()
             if self.stop.is_set():
                 self.reject()
+                return
+            if isinstance(release, str):
+                self.message.setText(
+                    f"{display(release)} available. Open Releases for the setup ZIP and checksum."
+                )
                 return
             self.release = release
             if not release:

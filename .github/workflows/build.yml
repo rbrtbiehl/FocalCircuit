@@ -1,14 +1,13 @@
-name: Windows station qualification
+name: Windows setup verification
 on: [push, workflow_dispatch]
 permissions:
   contents: read
 env:
-  TAG: v0.6.1-beta.1
-  DIRECTORY: FocalCircuit-0.6.1-Beta1
-  PACKAGE: FocalCircuit-Windows-x64-0.6.1-Beta1.zip
+  TAG: v0.6.1-beta.2
+  PACKAGE: FocalCircuit-Windows-x64-Setup-0.6.1-beta.2.zip
   PYTHONUTF8: '1'
 jobs:
-  portable:
+  verify:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,91 +15,39 @@ jobs:
         with:
           python-version: '3.12'
           architecture: x64
-      - run: python -m pip install -r requirements.txt zxing-cpp pyinstaller
+      - run: python -m pip install -r requirements.txt zxing-cpp
       - run: "python -m pip install --no-deps --only-binary=:all: -r windows-preview.txt"
       - run: python model.py
-      - run: python -m unittest -v
-      - run: python build.py
-      - name: Exercise the Windows executable
-        run: python -c "import subprocess; subprocess.run(['dist/FocalCircuit/FocalCircuit.exe','--self-test'],check=True,timeout=90)"
-      - name: Package the Windows app, setup guide and field tests
-        shell: python
+      - run: python -m unittest
+      - run: python package_setup.py
+      - name: Test extracted setup in a clean environment
+        shell: pwsh
         run: |
-          import hashlib, os, zipfile
-          from pathlib import Path
-          root = Path('dist/FocalCircuit')
-          package = Path(os.environ['PACKAGE'])
-          folder = os.environ['DIRECTORY']
-          assert (root / 'FocalCircuit.exe').is_file()
-          assert (root / '_internal' / 'GUIDE.md').is_file()
-          with zipfile.ZipFile(package, 'w', zipfile.ZIP_DEFLATED, compresslevel=4) as z:
-              for path in root.rglob('*'):
-                  if path.is_file():
-                      z.write(path, folder + '/' + path.relative_to(root).as_posix())
-              for name in ['GUIDE.md', 'PREINSTALL.md', 'QUALIFICATION.md', 'TESTER.md']:
-                  z.write(name)
-          with package.open('rb') as stream:
-              digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-          Path('SHA256SUMS').write_bytes(f'{digest}  {package.name}\n'.encode('ascii'))
-      - name: Verify updater compatibility and launch the unpacked app
-        shell: python
-        run: |
-          import os, sys, threading, subprocess, tempfile
-          from pathlib import Path
-          sys.path.insert(0, str(Path.cwd()))
-          import updates
-          package = Path(os.environ['PACKAGE'])
-          digest = Path('SHA256SUMS').read_text().split()[0]
-          release = updates.Release(updates.VERSION, digest, package.stat().st_size)
-          assert os.environ['TAG'] == 'v' + release.version
-          assert release.filename == package.name
-          with tempfile.TemporaryDirectory() as scratch:
-              dest = Path(scratch) / release.folder
-              updates.unpack(package, release, dest, threading.Event())
-              subprocess.run([str(dest / 'FocalCircuit.exe'), '--self-test'], check=True, timeout=90)
+          Expand-Archive $env:PACKAGE -DestinationPath "$env:RUNNER_TEMP/Windows setup"
+          Set-Location "$env:RUNNER_TEMP/Windows setup/FocalCircuit-0.6.1-Beta2"
+          .\Setup.cmd --ci
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
-          name: FocalCircuit-Windows
+          name: Windows-setup
           if-no-files-found: error
-          compression-level: 0
           path: |
             ${{ env.PACKAGE }}
             SHA256SUMS
-  testers:
-    needs: portable
+  publish:
+    needs: verify
     if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[tester-release]')
     runs-on: windows-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          name: FocalCircuit-Windows
-      - name: Publish Windows tester prerelease
+          name: Windows-setup
+      - name: Publish verified setup files
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:TAG $env:PACKAGE SHA256SUMS --prerelease --target $env:GITHUB_SHA --title "FocalCircuit 0.6.1 • Beta 1 for Windows" --notes-file TESTER.md
-      - name: Download published app
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download $env:TAG -D verify -p $env:PACKAGE -p SHA256SUMS
-      - name: Verify published ZIP, checksum and executable
-        shell: python
         run: |
-          import hashlib, os, zipfile
-          from pathlib import Path
-          package = Path('verify') / os.environ['PACKAGE']
-          with package.open('rb') as stream:
-              digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-          expected = Path('SHA256SUMS').read_bytes()
-          assert expected == (package.parent / 'SHA256SUMS').read_bytes()
-          assert expected.decode().split() == [digest, package.name]
-          with zipfile.ZipFile(package) as z:
-              assert z.testzip() is None
-              assert os.environ['DIRECTORY'] + '/FocalCircuit.exe' in z.namelist()
-              assert z.read('GUIDE.md') == Path('GUIDE.md').read_bytes()
-          print('Verified', package.name, digest)
+          if ((Get-FileHash $env:PACKAGE).Hash -ne (Get-Content SHA256SUMS).Split(' ')[0]) { throw "Invalid checksum" }
+          gh release create $env:TAG $env:PACKAGE SHA256SUMS --prerelease --target $env:GITHUB_SHA --title "FocalCircuit 0.6.1 • Beta 2 for Windows x64 · Current download" --notes-file TESTER.md

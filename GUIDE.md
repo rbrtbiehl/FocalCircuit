@@ -2,7 +2,7 @@
 
 ## Start here
 
-**FocalCircuit 0.6.1 • Beta 1 for Windows x64.** Open **Setup tips** on the main toolbar for the Windows checklist. Click a camera or printer light for its connection settings. **Updates** checks for a new Windows release.
+**FocalCircuit 0.6.1 • Beta 2 for Windows x64.** Open **Setup tips** on the main toolbar for the Windows checklist. Click a camera or printer light for its connection settings. **Updates** checks for a new Windows release.
 
 FocalCircuit is a test build for attended event photography. Press **F1** anywhere to open this guide. Search by keyword, select a topic and press Enter to find the next occurrence. Hover over a control for a short explanation.
 
@@ -26,7 +26,7 @@ FocalCircuit is a test build for attended event photography. Press **F1** anywhe
 
 ## Windows setup checklist
 
-**0.6.1 • Beta 1** runs from the extracted Windows folder. Close the old version, extract the whole ZIP and start FocalCircuit-0.6.1-Beta1\FocalCircuit.exe. Keep _internal alongside it. Check the version in the title bar. Existing shortcuts still point to the previous version.
+Install Python 3.12 x64 with the Windows Python launcher. Extract the setup ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run Setup.cmd with internet access to install packages from PyPI and the model from Google. After the self-test passes, open FocalCircuit.cmd.
 
 1. **Start safely.** The station opens in Test. For a paper-free rehearsal click New test shot, then Create test proofs. Check Print queue for Done. Choose **Print only** for physical photos without a website. Use **Live** only when the WordPress account and public photo hosting are ready.
 2. **Prepare Sony.** Open [Imaging Edge Desktop Remote](https://support.d-imaging.sony.co.jp/app/imagingedge/en/), connect USB in PC Remote mode and choose the camera. Set JPEG Fine, full resolution and Single Shooting. Clear both program previews under Tools → Settings → Preview. Close Viewer. Choose an empty local destination such as Pictures\SonyTether outside the FocalCircuit archive.
@@ -216,11 +216,4 @@ If all queues are unavailable, wait for a healthy printer and retry the unsubmit
 
 ## Updates and rollback
 
-Choose **Updates → Check for updates** between shoots. Only a manual check contacts GitHub. It checks public Windows releases for newer betas and stable versions. A connection failure leaves the installed version unchanged. Use Releases to view the project releases in a browser.
-
-1. Finish reviews, uploads and print jobs. Close Live view and choose Camera → Disconnect. Back up your station archive before an upgrade.
-2. Click **Download and install**. Allow 4 GiB free. FocalCircuit checks the size and SHA-256 against GitHub before unpacking to a new folder under %LOCALAPPDATA%\FocalCircuit\Versions. This is an unsigned build. The checksum verifies the downloaded bytes against the release metadata.
-3. Leave the desktop shortcut option checked to create a shortcut named for the new version. Choose **Restart now** or use Open folder to launch it later. Check the title bar, reconnect the camera, confirm output settings and repeat a test shot.
-4. For rollback, close the new version and run the previous FocalCircuit.exe. Keep both folders until testing is complete. Both versions share Pictures\FocalCircuit. Changing versions does not roll back archive changes or cancel submitted work.
-
-Earlier alpha builds require the first beta ZIP download from GitHub. Updates are manual and never install during startup.
+Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit. Download the Windows setup ZIP from GitHub Releases and verify it against SHA256SUMS. Install Python 3.12 x64 with the Windows Python launcher. Extract the setup ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run Setup.cmd with internet access to install packages from PyPI and the model from Google. After the self-test passes, open FocalCircuit.cmd. Keep your old folder for rollback. Older portable versions require this manual upgrade.

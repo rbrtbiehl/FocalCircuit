@@ -7,11 +7,11 @@
 
 **Capture. Print. Deliver.** Camera control, on-site printing, and QR delivery for event photographers.
 
-**Only current download: Windows x64 portable beta · 0.6.1 • Beta 1**
+**Only current download — Windows x64 setup · 0.6.1 • Beta 2**
 
-**[Download for Windows x64 (.zip)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.1/FocalCircuit-Windows-x64-0.6.1-Beta1.zip)** · [Release files and checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.1)
+**[Download for Windows x64 (.zip)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.2/FocalCircuit-Windows-x64-Setup-0.6.1-beta.2.zip)** · [Release files and checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.2)
 
-Older alpha releases, including Linux builds, are archived for reference. Use the Windows x64 beta above. On the release page, expand **Assets** to find the portable app and `SHA256SUMS`. GitHub’s **Source code** archives contain source files.
+The Windows setup ZIP requires 64-bit Python 3.12 and internet during setup. Older portable builds and Linux downloads have been retired. See [software terms](SOFTWARE-TERMS.md) and [third-party components](THIRD-PARTY.md). Installation and use at paid events are permitted. Redistribution and branding rights are reserved subject to the terms.
 
 ![Tethered camera, laptop, and event photo printer](docs/brand/event-station-hero.webp)
 
@@ -33,17 +33,17 @@ These screenshots show the actual Beta 1 interface with a sample photo and local
 
 ### Start on Windows
 
-1. Download **FocalCircuit-Windows-x64-0.6.1-Beta1.zip** above. This portable test build is unsigned. See the [Windows preflight and checksum guide](PREINSTALL.md) for verification.
-2. Close older FocalCircuit windows. Right-click the ZIP, select **Extract All…** and choose a fresh folder.
-3. Open **FocalCircuit-0.6.1-Beta1** and double-click **FocalCircuit.exe** there. Check that the title bar says **0.6.1 • Beta 1**. Older shortcuts still open the earlier build. Keep the adjacent `_internal` folder alongside the app. No installer or Python setup is required.
+1. Download the setup ZIP and compare its SHA-256 with SHA256SUMS using the [preflight guide](PREINSTALL.md).
+2. Close previous versions and back up Pictures\FocalCircuit.
+3. Install Python 3.12 x64 with the Windows Python launcher. Extract the setup ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run Setup.cmd with internet access to install packages from PyPI and the model from Google. After the self-test passes, open FocalCircuit.cmd.
 4. In **TEST • Files only**, click **New test shot**, then **Create test proofs**. Look for **Done** in **Print queue**. This first test uses no paper or WordPress account.
 5. For a USB test, leave Sony Imaging Edge Remote running. Choose **Camera** in FocalCircuit, select Remote’s JPEG destination, then press the camera shutter. Look for the new image in the preview.
 
 **Setup tips** opens the Windows checklist. **F1** opens searchable help. To switch printers, click the status light, check the port and driver, choose **Replace queue…**, then check media and apply output settings. Existing work stays assigned until you reroute it in Printer recovery.
 
-### Updating from inside FocalCircuit
+### Updating FocalCircuit
 
-Alpha users need the first beta ZIP. From Beta 1 onward, use **Updates → Check for updates**. Finish all jobs, close Live view and disconnect the camera before installing. The app checks the GitHub release size and SHA-256, installs the update beside the old version and offers a desktop shortcut and restart. Keep the previous folder for rollback. See the [guide](GUIDE.md#updates-and-rollback).
+Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit. Download the Windows setup ZIP from GitHub Releases and verify it against SHA256SUMS. Install Python 3.12 x64 with the Windows Python launcher. Extract the setup ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run Setup.cmd with internet access to install packages from PyPI and the model from Google. After the self-test passes, open FocalCircuit.cmd. Keep your old folder for rollback. Older portable versions require this manual upgrade.
 
 ### Sony Remote, printers and photos
 
@@ -99,10 +99,10 @@ python model.py
 python -m unittest -v
 python app.py --self-test
 python app.py --demo
-python build.py
+python package_setup.py
 ```
 
-The model downloader verifies the Google Face Landmarker checksum. The portable build includes that model. Session keys are memory-only. Do not commit captures, secrets, vendor downloads or deployment configuration. Review third-party licenses before redistributing modified packages.
+The model downloader verifies the Google Face Landmarker checksum. The setup archive contains project files only. Session keys are memory-only. Do not commit captures, secrets, vendor downloads or deployment configuration. Review third-party licenses before redistributing modified packages.
 
 ## Before doors open
 
@@ -113,7 +113,3 @@ In **Live**, the five setup pages check disk and WordPress login, connect and ar
 ## Printer recovery and status
 
 The main status strip reports recent camera folder activity, individual printer availability, authenticated WordPress access and disk space. Printer recovery can remove a queue from service, redirect one or all waiting orders, isolate uncertain submissions, replace only damaged sheets and guide the operator through maintenance. A QR follows its photo printer when available. A reroute can send it to another healthy queue. Match by the printed filename. See [Printer recovery](GUIDE.md#printer-recovery).
-
-## Tester package
-
-Use the GitHub prerelease, verify SHA256SUMS and extract the complete package. On Windows launch FocalCircuit.exe from the extracted FocalCircuit-0.6.1-Beta1 directory. Read GUIDE.md before physical testing. Use QUALIFICATION.md to record results. Packages are unsigned. No credentials or event files are included.

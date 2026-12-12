@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 import updates
 
 
-def package(version="0.6.1-beta.2", extra=None):
+def package(version="0.6.1-beta.3", extra=None):
     archive = io.BytesIO()
     r = updates.Release(version, "", 0)
     with zipfile.ZipFile(archive, "w") as z:
@@ -67,6 +67,11 @@ class UpdateTests(unittest.TestCase):
             bad["assets"][0].pop(key)
             with self.assertRaises(ValueError):
                 updates.select_release([bad])
+
+    def test_setup_package_uses_manual_upgrade(self):
+        release = entry("0.6.1-beta.3")
+        release["assets"][0]["name"] = "FocalCircuit-Windows-x64-Setup-0.6.1-beta.3.zip"
+        self.assertEqual(updates.select_release([release]), "0.6.1-beta.3")
 
     def test_verified_upgrade_leaves_current_install_alone(self):
         r, data = package()
