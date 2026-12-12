@@ -18,7 +18,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libcups2-dev libegl1 libgles2 libgl1-mesa-dri libxkbcommon0 libopengl0 libgl1 libxcb-cursor0
       - run: python -m pip install -r requirements.txt zxing-cpp pyinstaller
       - if: runner.os == 'Windows'
-        run: python -m pip install --no-deps --only-binary=:all: -r windows-preview.txt
+        run: "python -m pip install --no-deps --only-binary=:all: -r windows-preview.txt"
       - run: python model.py
       - run: python -m unittest -v
       - run: python build.py
@@ -64,3 +64,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create v0.1.0-alpha.5 FocalCircuit-Linux-x64.tar.gz FocalCircuit-Windows-x64-Alpha5.zip SHA256SUMS --prerelease --target "$GITHUB_SHA" --title "FocalCircuit 0.1.0-alpha.5 • Sony Remote live preview on Windows" --notes-file TESTER.md
+      - name: Verify published Windows download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release download v0.1.0-alpha.5 -D verify -p FocalCircuit-Windows-x64-Alpha5.zip -p SHA256SUMS
+          cd verify
+          sha256sum -c --ignore-missing SHA256SUMS
+          unzip -tq FocalCircuit-Windows-x64-Alpha5.zip
+          unzip -Z1 FocalCircuit-Windows-x64-Alpha5.zip | grep -Fx FocalCircuit-Alpha5/FocalCircuit.exe
+          cat SHA256SUMS
