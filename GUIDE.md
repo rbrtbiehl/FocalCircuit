@@ -2,7 +2,7 @@
 
 ## Start here
 
-**FocalCircuit 0.6.1 • Beta 2 for Windows x64.** Open **Setup tips** on the main toolbar for the Windows checklist. Click a camera or printer light for its connection settings. **Updates** checks for a new Windows release.
+**FocalCircuit 0.6.1 • Beta 3 for Windows x64.** Open **Setup tips** on the main toolbar for the Windows checklist. Click a camera or printer light for its connection settings. **Updates** checks for a new Windows release.
 
 FocalCircuit is a test build for attended event photography. Press **F1** anywhere to open this guide. Search by keyword, select a topic and press Enter to find the next occurrence. Hover over a control for a short explanation.
 
@@ -16,7 +16,7 @@ FocalCircuit is a test build for attended event photography. Press **F1** anywhe
 
 ## Requirements
 
-- Use a Windows x64 computer with the Sony Remote application and Windows printer drivers. Test the complete workflow on your specific Windows version. An automated build does not certify a physical station.
+- Use a Windows x64 computer with Windows printer drivers for physical output. Imaging Edge is optional. Test the complete workflow on your specific Windows version. An automated build does not certify a physical station.
 - For an initial field trial, plan for a recent four-core CPU, 16 GB RAM, an SSD, a 1280 × 800 or larger display and continuous power. These are planning targets. Measure actual throughput before taking paid orders.
 - Reserve space for originals, printed and web versions, QR files, test proofs, calibration images and backups. Measure a ten-photo sample and multiply its average by the expected count, then leave extra space. Setup blocks below 1 GiB free. That threshold alone does not ensure sufficient space for the event.
 - Use one USB-tethered Sony body, a data-capable cable, stable power and JPEG capture. Target bodies are a7 II (ILCE-7M2), a7 III (ILCE-7M3) and a7R IV (ILCE-7RM4 or RM4A). A supported USB control entry alone does not confirm physical shutter transfer or live preview. Test each firmware and body. Additional bodies require a successful Sony Remote transfer test.
@@ -29,8 +29,9 @@ FocalCircuit is a test build for attended event photography. Press **F1** anywhe
 Install Python 3.12 x64 with the Windows Python launcher. Extract the setup ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run Setup.cmd with internet access to install packages from PyPI and the model from Google. After the self-test passes, open FocalCircuit.cmd.
 
 1. **Start safely.** The station opens in Test. For a paper-free rehearsal click New test shot, then Create test proofs. Check Print queue for Done. Choose **Print only** for physical photos without a website. Use **Live** only when the WordPress account and public photo hosting are ready.
-2. **Prepare Sony.** Open [Imaging Edge Desktop Remote](https://support.d-imaging.sony.co.jp/app/imagingedge/en/), connect USB in PC Remote mode and choose the camera. Set JPEG Fine, full resolution and Single Shooting. Clear both program previews under Tools → Settings → Preview. Close Viewer. Choose an empty local destination such as Pictures\SonyTether outside the FocalCircuit archive.
-3. **Connect.** Click Camera or its status light. Choose the matching Remote window, click Choose folder, select its exact destination and click Connect. Wait for listening. Use Live view to check framing, then press the physical shutter. Expect one new image in review. Maximize FocalCircuit and enable Keep on top if desired. Finish or skip the rehearsal image before starting Shoot setup.
+2. **Choose a source.** Use Camera → Simulator to rehearse without equipment. For Direct USB, quit Imaging Edge and all tether apps. Connect one powered body in USB PC Remote mode. Set stills, JPEG Fine, full size and Single Shooting.
+3. **Connect.** Choose Camera → Direct USB → Connect. Wait for the body name. Try the camera shutter, then Live view and F8 separately. Finish or skip each review before Shoot setup.
+
 4. **Identify each printer.** Install the Canon driver for each printer. Click Printers or a printer light. Check the port and driver under the list. Use System printers to name queues Booth A and Booth B. On Windows 10 look in Settings → Devices → Printers & scanners. Test one device at a time to match each label to its physical tray.
 5. **Load matching stock.** Use 4x6 by default or 5x7 for the whole shoot. Check Photo Paper Plus Glossy II, color, Standard, borderless, one copy and single-sided printing in Printing preferences for each queue. Select the pool, then Check media and queues. The software cannot see paper or ink.
 6. **Rehearse the shoot.** Open Shoot setup. Enter the shoot name and confirm the filename prefix. Choose the output mode. For real printing, approve a fresh shot and logo placement, select the queues, print and inspect the targets, then match colors if needed. For Live, scan the test QR on a signed-out phone. Confirm Ready for shoot only after checking the actual results.
@@ -41,9 +42,32 @@ Official resources include [Sony USB connection instructions](https://support.d-
 
 ## Camera connection and test
 
-Use USB for every shoot. Wi-Fi pairing is outside this workflow. Select PC Remote as the connection mode or USB connection method. Menu wording varies. Start with still mode, full-size JPEG and computer transfer. Disable rapid burst during qualification and verify single shots first. If available, retain a second copy on the camera card. Confirm settings before relying on that backup.
+This beta stores settings and photos separately under **Pictures/FocalCircuit-USB-Beta**. Start in Test. The camera light and **Camera** button open the same panel. Wait for transfers, disconnect the current source, then switch. A listening folder or FTPS server confirms only that the receiver is open.
 
-**Camera** and the camera light open the same connection panel. Sony Remote owns the USB body and exposure controls. FocalCircuit uses the chosen Remote window for Live view and software shutter, and watches the selected folder for completed JPEGs. The folder is remembered locally. Confirm it again at launch. Window identifiers last only for the current session.
+**Direct USB.** Close Imaging Edge and any other import utility. Connect one supported target in stills mode and choose Single Shooting, full-size JPEG Fine. On [a7 II](https://helpguide.sony.net/ilc/1450/v1/en/contents/TP0000226675.html) and [a7 III](https://helpguide.sony.net/ilc/1720/v1/en/contents/TP0001667702.html) use USB Connection → PC Remote. On [a7R IV](https://helpguide.sony.net/ilc/1930/v1/en/contents/TP0002728092.html) or [IVA](https://helpguide.sony.net/ilc/2060/v1/en/contents/TP0002728092.html) choose Network → PC Remote Function and USB. Select PC+Camera, Original and JPEG Only for RAW+JPEG where available. Verify card backup. AlphaWire discovery can send local network discovery traffic. Only a single recognized USB body is opened. No driver is replaced.
+
+Click **Connect** and wait for the model and protocol. Test a physical press first. **Live view** shows in-camera frames and controls in the station. **Back to review** exits without taking a picture. The first JPEG also returns to review. Earlier open orders stay selected. **Photos** shows new reviews. Preview frames do not enter the queue. The preview counter measures frames received. Check actual movement.
+
+Adjust ISO, aperture, shutter speed, white balance and focus only when the camera supplies writable choices. Selection applies immediately. Check the readback and use **Read settings** to refresh after adjusting a dial. Other entries are informational. Disabled values may depend on the lens, shooting mode or driver. Use the body for settings the panel cannot change.
+
+**Shutter** or **F8** requests one single exposure. The USB driver checks focus unless set to manual. Avoid pressing both shutters at once. The driver cannot prove which shutter produced the next JPEG. Uncertain transfers can be held. There is no automatic retrigger. On a timeout, compare the card, Review and camera-inbox before reconnecting. Use **Camera → Recover JPEG** while disconnected to inspect unclaimed files as local proofs. Keep partial files for investigation. Check TESTER.md before hardware testing.
+
+**Simulator** uses the installed sample artwork and the same worker process, transfer path and Review. Use the body simulation button or F8. It makes local proofs. Disconnect before Shoot setup.
+
+**Watch a folder** listens for new complete JPEGs in one flat local directory. Choose a fresh folder outside the archive. Set the other tether program or receiver to use unique filenames. The camera shutter is the only trigger for this source. The station does not search for Remote or use keyboard shortcuts here.
+
+## Wireless transfer
+
+Use a private camera network and dedicated test equipment. Automatic FTP is a candidate for a7 III with firmware 4.00 or newer and a7R IV or IVA. Use USB for a7 II. This trial implements explicit FTPS uploads only. There is no software shutter or live view over this route.
+
+1. Select **Camera → Wireless**. Enter the private IPv4 addresses of this station and one camera. Reserve both addresses. **Save cacert.pem** to the card root and import the public certificate using the camera menu. Importing a root can replace a trusted certificate. Check your existing configuration first. Never install this trial certificate in Windows.
+2. Set the camera to the station address, port 2121, user **camera** and the session password shown under **Show / hide**. Use Secure Protocol, reject certificate errors, passive mode, Standard hierarchy, binary JPEG only and automatic transfer. Leave the remote directory at root. Use a fresh session password and certificate after restarting the app or changing station IP. The certificate expires after seven days.
+3. Click **Connect** to listen. Only the selected camera should have network access to TCP 2121 and passive TCP 50100–50109. Do not forward ports. The station does not change firewall rules. A connection or credential error is a reason to check configuration or use USB. Leave certificate checks enabled. A camera that cannot negotiate this configuration requires another route.
+4. Check a full-size physical shot and card copy. File limit is 96 MiB. Reconcile delayed photos after reconnecting. A camera transfer status cannot confirm Review. Use **Disconnect** to stop the receiver. See [Sony server settings](https://helpguide.sony.net/di/ftp/v1/en/contents/TP1000558790.html), [certificate import](https://helpguide.sony.net/di/ftp/v1/en/print.pdf) and [automatic transfer](https://helpguide.sony.net/di/ftp/v1/en/contents/TP0002043783.html).
+
+## Imaging Edge fallback
+
+Choose this source only when using Sony Remote. It owns the USB connection. Match its window and local destination. The saved folder is remembered locally. Window identifiers last only for the current session. The rest of this section applies to the bridge.
 
 **Multiple cameras.** Work with one selected camera at a time. If several Remote windows are open, select one explicitly. Use Show Remote to check the body and save path. Give each body its own folder. The station cannot determine which camera produced a file in a shared directory. If the selected window disappears, choose Camera, wait for all transfers, Disconnect, then Refresh and select the correct window and folder again. Automatic requires a single visible Remote window for controls.
 
@@ -171,7 +195,7 @@ If the provider times out, returns invalid values or the edit changes, the exist
 
 **Camera stops.** Check power, USB data cable, computer sleep, tether destination, card state and other camera applications. Reconnect and take one test. Confirm the last file was archived before retrying. For folder transfer errors, recover a missing JPEG using Import JPEG after checking for duplicates.
 
-**Disk or restart.** Stop shooting when storage is low. Close the application after jobs settle and back up the complete Pictures/FocalCircuit folder. Preserve jobs.sqlite and its companion files. Each capture has a unique directory. Its original.jpg is the unchanged source. Named photo, web and QR files are distinct. Never edit them in place. Inspect pending work after reopening. Do not run two stations against one archive.
+**Disk or restart.** Stop shooting when storage is low. Close the application after jobs settle and back up the complete Pictures/FocalCircuit-USB-Beta folder. Preserve jobs.sqlite and its companion files. Each capture has a unique directory. Its original.jpg is the unchanged source. Named photo, web and QR files are distinct. Never edit them in place. Inspect pending work after reopening. Do not run two stations against one archive.
 
 ## Developer installation and verification
 
@@ -200,7 +224,7 @@ The model downloader checks the pinned digest. Run the packaged executable with 
 
 Read the strip below the main controls. Green means the latest check succeeded. Amber means a check is pending, a printer is out of service, or the camera folder has no recent transfer. Red means check the connection, credentials, driver or disk. Gray means a service is not configured. Hover for detail.
 
-The camera light turns green for a JPEG received in the last 30 seconds from Sony Remote. Folder monitoring alone cannot verify a physical cable. Printer indicators show configured queue availability and job count for the current paper size. A green queue does not confirm the actual paper, ink or nozzle condition. The WordPress light checks authenticated access about every 30 seconds while live. It does not upload images to test connectivity. Use Shoot setup to confirm actual publishing. The storage indicator warns below 10 GiB and turns red below 1 GiB.
+The camera light turns green for a JPEG received in the last 30 seconds from the selected source. Folder monitoring alone cannot verify a physical cable. Printer indicators show configured queue availability and job count for the current paper size. A green queue does not confirm the actual paper, ink or nozzle condition. The WordPress light checks authenticated access about every 30 seconds while live. It does not upload images to test connectivity. Use Shoot setup to confirm actual publishing. The storage indicator warns below 10 GiB and turns red below 1 GiB.
 
 ## Printer recovery
 
@@ -216,4 +240,4 @@ If all queues are unavailable, wait for a healthy printer and retry the unsubmit
 
 ## Updates and rollback
 
-Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit. Download the Windows setup ZIP from GitHub Releases and verify it against SHA256SUMS. Install Python 3.12 x64 with the Windows Python launcher. Extract the setup ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run Setup.cmd with internet access to install packages from PyPI and the model from Google. After the self-test passes, open FocalCircuit.cmd. Keep your old folder for rollback. Older portable versions require this manual upgrade.
+Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit-USB-Beta. Download the Windows setup ZIP from GitHub Releases and verify it against SHA256SUMS. Install Python 3.12 x64 with the Windows Python launcher. Extract the setup ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run Setup.cmd with internet access to install packages from PyPI and the model from Google. After the self-test passes, open FocalCircuit.cmd. Keep your old folder for rollback. Older portable versions require this manual upgrade.

@@ -23,6 +23,7 @@ class DesktopTests(unittest.TestCase):
         self.app = QApplication.instance() or QApplication([])
         self.tmp = tempfile.TemporaryDirectory()
         self.h = Window(self.tmp.name)
+        self.h.cam.mode = "remote"
         self.h.show()
         self.app.processEvents()
 
@@ -234,7 +235,7 @@ class DesktopTests(unittest.TestCase):
 
     def test_windows_live_button_opens_preview_with_or_without_a_folder(self):
         h = self.h
-        self.assertIn("0.6.1 • Beta 2", h.windowTitle())
+        self.assertIn("0.6.1 • Beta 3", h.windowTitle())
         with (
             patch("remote_preview.WindowFrames") as frames,
             patch("remote_preview.Mirror") as mirror,

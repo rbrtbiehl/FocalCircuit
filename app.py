@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (
     QSlider,
     QSpinBox,
     QTabWidget,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -121,9 +122,9 @@ def button(title, fn, primary=False):
 
 
 def label(title, style="muted"):
-    l = QLabel(title)
-    l.setObjectName(style)
-    return l
+    text = QLabel(title)
+    text.setObjectName(style)
+    return text
 
 
 def row(layout, *widgets):
@@ -280,7 +281,12 @@ class Window(QMainWindow):
         )
         body = QHBoxLayout()
         body.setSpacing(18)
-        box.addLayout(body, 1)
+        pages = QStackedWidget()
+        review_page = QWidget()
+        review_page.setLayout(body)
+        body.setContentsMargins(0, 0, 0, 0)
+        pages.addWidget(review_page)
+        box.addWidget(pages, 1)
         left = QVBoxLayout()
         body.addLayout(left, 1)
         self.title = label("Capture review", "heading")
@@ -303,7 +309,7 @@ class Window(QMainWindow):
         self.note.setWordWrap(True)
         left.addWidget(self.note)
         self.jobs = QListWidget()
-        self.jobs.setFixedHeight(145)
+        self.jobs.setFixedHeight(120)
         self.jobs.setIconSize(QSize(66, 46))
         self.jobs.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.jobs.itemClicked.connect(self.select)
@@ -515,11 +521,18 @@ class Window(QMainWindow):
         row(side, self.skip, self.send)
         from indicators import Indicators
 
+        from usb_panel import Tether
+
+        self.tether = Tether(self, pages)
         self.lights = Indicators(self)
         box.insertWidget(2, self.lights)
         self.sync()
         self.refresh()
         self.next_job()
+        if any(self.tether.inbox.glob("*.jpg")):
+            self.note.setText(
+                "Unclaimed camera files • Check Photos, then Camera → Recover JPEG."
+            )
         if self.preset.get("keep_on_top") is True:
             self.keep_on_top.setChecked(True)
 
@@ -550,7 +563,7 @@ class Window(QMainWindow):
             )
             return
         self.note.setText(
-            "Station pinned • Maximize FocalCircuit and turn off Viewer previews in Sony Remote."
+            "Station pinned • Maximize FocalCircuit for capture and review."
             if enabled
             else "Station unpinned"
         )
@@ -618,7 +631,7 @@ class Window(QMainWindow):
         if hold_ms is not None:
             self.hold_ms = hold_ms
         self.trigger.setToolTip(
-            f"Sony Remote • hold 1 for {self.hold_ms} ms. Use Single Shooting. Adjust in Hotkey."
+            "Request a single exposure. The autofocus hold applies only to Imaging Edge."
         )
         if save:
             self.preset["hotkey"] = seq.toString(QKeySequence.PortableText)
@@ -640,9 +653,10 @@ class Window(QMainWindow):
         hold.setSuffix(" ms")
         hold.setSpecialValueText("Quick tap")
         hold.setValue(self.hold_ms)
-        row(layout, label("Sony autofocus hold"), hold)
+        row(layout, label("Imaging Edge autofocus hold"), hold)
+        hold.setEnabled(self.cam.mode == "remote")
         help_text = label(
-            "Set Drive Mode to Single Shooting. One click holds 1 in Sony Remote. "
+            "Direct USB uses camera focus status and Single Shooting. In Imaging Edge mode, one click holds 1 in Remote. "
             "Start at 800 ms and increase if focus needs longer. Quick tap works for pre-focused shots. "
             "This does not change the physical shutter."
         )
@@ -678,6 +692,9 @@ class Window(QMainWindow):
 
     def camera_message(self, text):
         self.note.setText(text)
+        if hasattr(self, "tether"):
+            self.tether.message.setText(text)
+            self.tether.notice.emit(text)
         if self.wizard:
             self.wizard.message.setText(text)
         if self.remote_view:
@@ -687,12 +704,22 @@ class Window(QMainWindow):
         if self.trigger_pending is not None:
             self.trigger_pending.set()
             self.trigger_pending = None
-        self.trigger.setEnabled(not self.sony_busy)
+        self.trigger.setEnabled(
+            not self.sony_busy and self.cam.mode not in ("folder", "ftps")
+        )
+        self.tether.ticket = None
+        self.tether.changed.emit()
 
     def release(self):
         if self.trigger_pending or self.sony_busy:
             return
 
+        if self.cam.direct:
+            self.tether.request()
+            return
+        if self.cam.mode in ("folder", "ftps"):
+            self.camera_message("Folder intake • Use the physical shutter.")
+            return
         message = self.camera_message
 
         if not self.cam.connected or not self.cam.folder or self.cam.stop.is_set():
@@ -740,6 +767,12 @@ class Window(QMainWindow):
         dialog.deleteLater()
 
     def show_remote(self):
+        if self.cam.direct:
+            self.tether.toggle()
+            return
+        if self.cam.mode in ("folder", "ftps"):
+            self.camera_message("Folder intake • Frame on the camera.")
+            return
         from remote_preview import RemotePreview
 
         if self.remote_view:
@@ -783,19 +816,56 @@ class Window(QMainWindow):
             lambda: self.station.ingest(buf.getvalue(), opts), self.arrived, intake=True
         )
 
-    def receive(self, data, source):
-        self.end_trigger()
+    def receive(self, data, source, *, stored=None, recovery=False):
+        if self.cam.mode == "remote" and not stored:
+            self.end_trigger()
+        self.tether.hide()
         if self.remote_view:
             self.remote_view.close()
-        self.lights.last_shot = time.monotonic()
-        self.lights.refresh()
-        if self.wizard and self.wizard.armed:
-            self.wizard.receive(data)
+        if not recovery:
+            self.lights.last_shot = time.monotonic()
+            self.lights.refresh()
+        simulated = bool(stored and stored.startswith("SIM_"))
+        if self.wizard and self.wizard.armed and not recovery and not simulated:
+            self.wizard.receive(data, stored)
             return
         opts = self.preset.copy()
+        if simulated or recovery:
+            opts.update(
+                test=True,
+                print_only=False,
+                site="",
+                user="",
+                demo=simulated,
+                local_recovery=recovery,
+            )
+        last = self.cam.last
+
+        def done(job):
+            if stored:
+                self.tether.finish(stored)
+            self.arrived(job)
+            if stored:
+                self.camera_message(
+                    (
+                        "Original archived • " + last
+                        if not recovery
+                        else "Recovery complete • Check Photos."
+                    )
+                    if job
+                    else "Already archived • Check Photos."
+                )
+
+        def failed(exc):
+            if stored:
+                self.tether.finish(stored, exc)
+            else:
+                self.camera_message("Check the source JPEG • " + str(exc)[:150])
+
         self.run(
             lambda: self.station.ingest(data, opts, source or None),
-            self.arrived,
+            done,
+            failed,
             intake=True,
         )
 
@@ -889,7 +959,11 @@ class Window(QMainWindow):
         self.view.photo = None
         self.view.setText("Loading…")
         self.opts = {**DEFAULT, **j["options"]}
-        if not self.preset["test"] and not self.opts.get("demo"):
+        if (
+            not self.preset["test"]
+            and not self.opts.get("demo")
+            and not self.opts.get("local_recovery")
+        ):
             self.opts.update(
                 {
                     k: self.preset[k]
@@ -915,9 +989,7 @@ class Window(QMainWindow):
                 self.screen_portrait()
             self.adjust()
 
-        self.run(
-            lambda: imaging.load(self.root / j["id"] / "original.jpg", True), loaded
-        )
+        self.run(lambda: self.station.review_preview(j["id"]), loaded)
 
     def screen_portrait(self):
         token = object()
@@ -1239,9 +1311,22 @@ class Window(QMainWindow):
 
     def camera_change(self, text):
         self.camera_status = text
+        self.trigger.setEnabled(
+            self.cam.mode not in ("folder", "ftps")
+            and not self.trigger_pending
+            and not self.sony_busy
+        )
+        self.live.setEnabled(self.cam.mode not in ("folder", "ftps"))
+        if text.startswith("Connected"):
+            self.ready.setText("Camera ready")
+        if text.startswith("Connected") and self.cam.mode == "ftps":
+            self.camera_message(text)
+        elif text.startswith("Connected"):
+            self.camera_message(text + " • Ready for one shot.")
         if text.startswith("USB folder"):
             self.camera_message("Listening for new JPEGs • " + str(self.cam.folder))
         if text.startswith("Disconnected"):
+            self.tether.disconnected()
             self.lights.last_shot = 0
             self.end_trigger()
             self.ready.setText("Check camera")
@@ -1251,7 +1336,21 @@ class Window(QMainWindow):
     def setup_shoot(self):
         from setup_shoot import Setup
 
-        if self.current or self.active or self.pause.isChecked():
+        self.tether.hide()
+        if self.cam.mode == "sim" and self.cam.running():
+            self.camera_message(
+                "Disconnect the simulator before qualifying a real shoot."
+            )
+            return
+
+        if (
+            self.current
+            or self.active
+            or self.pause.isChecked()
+            or self.trigger_pending
+            or self.tether.archiving
+            or self.cam.pending
+        ):
             self.note.setText(
                 "Finish current reviews and active jobs, then resume output before setup."
             )
@@ -1398,7 +1497,7 @@ class Window(QMainWindow):
             values["size"] = self.opts["size"]
         self.preset.update(values)
         self.opts.update(values)
-        if self.opts.get("demo"):
+        if self.opts.get("demo") or self.opts.get("local_recovery"):
             self.opts["test"] = True
         self.sync()
         atomic(self.settings, json.dumps(self.preset).encode())
@@ -1639,16 +1738,28 @@ class Window(QMainWindow):
         Match(self).exec()
 
     def closeEvent(self, event):
-        if self.active:
-            self.note.setText("Wait for current output jobs to settle before closing.")
+        if (
+            self.active
+            or self.tether.archiving
+            or (self.cam.direct and (self.trigger_pending or self.cam.pending))
+        ):
+            self.camera_message(
+                "Wait for the current exposure, transfer or output to finish before closing."
+            )
             event.ignore()
+            return
+        if self.cam.mode != "remote" and self.cam.session and self.cam.running():
+            self.cam.disconnect()
+            self.camera_message("Closing camera…")
+            event.ignore()
+            QTimer.singleShot(150, self.close)
             return
         self.end_trigger()
         if self.remote_view:
             self.remote_view.close()
         self.timer.stop()
         self.lights.tick.stop()
-        self.cam.stop.set()
+        self.cam.disconnect()
         event.accept()
 
 
@@ -1686,6 +1797,7 @@ def main():
                 "sony_windows.remote_windows",
                 return_value=[(23, 52, "Synthetic Remote")],
             ):
+                window.cam.mode = "remote"
                 camera = CameraConnection(window)
                 assert camera.sources.currentData() == (23, 52)
                 camera.close()
@@ -1722,12 +1834,37 @@ def main():
                     preview.close()
                     assert window.remote_view is None
             assert portrait.check(Image.new("RGB", (512, 512)))[0] == 0
-            window.demo()
+            if sys.platform == "win32":
+                import awire
+                from pyftpdlib.handlers import TLS_FTPHandler
+
+                assert awire.AwDeviceList and TLS_FTPHandler
+            # Exercise the detached camera process using only a synthetic source.
             deadline = time.monotonic() + 30
+            window.cam.start(window.tether.inbox, "sim")
+            while (
+                not window.cam.connected
+                and time.monotonic() < deadline
+                and window.cam.running()
+            ):
+                app.processEvents()
+                time.sleep(0.02)
+            assert window.cam.connected, window.camera_status
+            window.live.click()
+            while window.tether.frames == 0 and time.monotonic() < deadline:
+                app.processEvents()
+                time.sleep(0.02)
+            assert window.tether.frames
+            window.trigger.click()
             while not window.send.isEnabled() and time.monotonic() < deadline:
                 app.processEvents()
                 time.sleep(0.02)
             assert window.send.isEnabled()
+            assert window.current["options"]["demo"] and not window.tether.visible
+            window.cam.disconnect()
+            window.cam.thread.join(10)
+            assert not window.cam.running()
+            app.processEvents()
             window.confirm()
             while window.active and time.monotonic() < deadline:
                 app.processEvents()
@@ -1736,7 +1873,7 @@ def main():
             window.close()
             window.station.db.close()
         return 0
-    root = Path.home() / "Pictures" / "FocalCircuit"
+    root = Path.home() / "Pictures" / "FocalCircuit-USB-Beta"
     root.mkdir(exist_ok=True, parents=True)
     lock = QLockFile(str(root / "station.lock"))
     if not lock.tryLock(30000 if "--after-update" in sys.argv else 100):
@@ -1752,5 +1889,8 @@ def main():
 
 
 if __name__ == "__main__":
+    import multiprocessing
+
+    multiprocessing.freeze_support()
     sys.modules["app"] = sys.modules[__name__]
     sys.exit(main())

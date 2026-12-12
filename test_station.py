@@ -643,6 +643,7 @@ class Extended(unittest.TestCase):
             h.trigger.setFocus()
             app.processEvents()
             self.assertEqual(h.shutter_shortcut.key().toString(), "F8")
+            h.cam.mode = "remote"
             h.cam.connected = True
             h.set_key("F9")
             h.cam.folder = folder

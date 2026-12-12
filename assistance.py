@@ -21,14 +21,14 @@ TIPS = {
     "Route all waiting": "Apply a pool override to waiting and future submissions. This does not cancel system jobs.",
     "Replace photos only": "Replace damaged photo sheets without repeating the QR or upload.",
     "Replace QR only": "Replace a damaged QR using the archived verified file.",
-    "Camera": "Select a Sony Remote window for Live view and Shutter, and its local save folder for incoming JPEGs.",
+    "Camera": "Choose Direct USB, folder intake, wireless FTPS, Imaging Edge or a simulator.",
     "Updates": "Check for newer FocalCircuit releases and install a verified Windows package between shoots.",
-    "Setup tips": "Open the Windows checklist for Sony Remote, printers and a rehearsal without WordPress.",
+    "Setup tips": "Open the Windows checklist for cameras, printers and a rehearsal without WordPress.",
     "Refresh": "Find open Sony Remote camera windows again. Close camera selection and settings dialogs first.",
-    "Choose folder…": "Choose the same local folder used in Remote. Existing shots are ignored.",
-    "Connect": "Listen for new JPEG files. Verify the USB connection with a new test shot.",
-    "Disconnect": "Stop listening for files without closing Remote. Let pending transfers finish first.",
-    "Live view": "Mirror Sony Imaging Edge Remote. Keep Remote open and restored.",
+    "Choose folder…": "Choose a dedicated folder for new, complete JPEGs. Existing files are ignored.",
+    "Connect": "Start the selected source. Verify the connection with a fresh test shot.",
+    "Disconnect": "Let transfers finish, then stop the selected source.",
+    "Live view": "Open the camera feed for Direct USB or mirror the selected Imaging Edge window.",
     "Replace queue…": "Choose a different installed printer for this pool. Check media, then apply. Use Printer recovery for existing jobs.",
     "Keep on top": "Keep FocalCircuit above ordinary windows during capture. Maximize the station and disable Viewer previews in Sony Remote. Show Remote temporarily releases this setting.",
     "Toggle Sony feed": "Send Ctrl+L once to the Sony Remote window. It toggles live view on or off.",
@@ -40,7 +40,7 @@ TIPS = {
     "Printers": "Show installed queues, configure driver preferences and check media before applying output settings.",
     "System printers": "Open system printer settings to add or troubleshoot a queue.",
     "Printing preferences": "Open the current printer’s driver. Set photo size, borderless, Standard and the correct stock.",
-    "Shutter": "Request one exposure from the chosen Sony Remote window. The physical shutter remains active.",
+    "Shutter": "Request one exposure using Direct USB or the selected Imaging Edge window.",
     "Hotkey": "Choose the shutter key (default F8) and adjust the Windows Sony autofocus hold. Use Single Shooting.",
     "Shutter settings": "Set the Windows autofocus hold for Sony Remote. Start at 800 ms in Single Shooting.",
     "Import JPEG": "Create new captures from existing JPEGs. Check the queue first to avoid duplicate orders.",
@@ -68,7 +68,7 @@ TIPS = {
     "Approve flagged portrait": "Override only after visually inspecting all faces. Skip and retake if needed.",
     "Skip": "Keep the original on disk without uploading or printing this capture.",
     "Arm capture": "Listen for one new USB-tethered JPEG. Take a fresh photo after arming.",
-    "Test shutter": "Arm the test and request one exposure in the selected Sony Remote window.",
+    "Test shutter": "Arm and request one exposure. For folder and wireless sources, press the camera shutter.",
     "Approve this test photo": "Freeze the displayed crop and logo for both test targets and the WordPress test.",
     "AI review": "Send the two cropped chart panels for an optional cloud quality check.",
     "Test correction": "Print both charts again with the proposed change applied only to B.",
@@ -157,7 +157,9 @@ class Context(QObject):
                 return True
             topic = "Start here"
             if w and (
-                "Camera connection" in w.windowTitle() or "Live view" in w.windowTitle()
+                "Camera connection" in w.windowTitle()
+                or "Live view" in w.windowTitle()
+                or (hasattr(w, "tether") and w.tether.visible)
             ):
                 topic = "Camera connection"
             elif hasattr(w, "pages"):

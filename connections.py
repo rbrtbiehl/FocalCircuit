@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QItemSelectionModel, Qt
+from PySide6.QtCore import QItemSelectionModel, Qt, QTimer
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QPushButton,
     QVBoxLayout,
+    QWidget,
 )
 
 import sony_windows as sony
@@ -31,90 +32,156 @@ def tip(text):
 
 
 class CameraConnection(QDialog):
-    """Bind a single Remote window for commands and a folder for JPEG intake."""
+    """Pick one transport and show only the controls it actually provides."""
 
     def __init__(self, host):
         from app import button, label, row
+        from usb_panel import Controls
 
         super().__init__(host.wizard or host)
         self.host = host
         self.cam = host.cam
         self.setWindowTitle("FocalCircuit   /   Camera connection")
-        self.resize(670, 445)
+        self.resize(665, 330)
         layout = QVBoxLayout(self)
-        layout.addWidget(label("1   Connect in Sony Imaging Edge Remote", "heading"))
-        layout.addWidget(
-            tip(
-                "Use USB PC Remote mode. Select the camera in Remote. Set JPEG Fine and Single Shooting. "
-                "Under Tools → Settings → Preview, turn off Viewer and external program previews."
-            )
-        )
+        self.route = QComboBox()
+        for key, text in (
+            ("usb", "Direct USB   /   Sony Alpha"),
+            ("folder", "Watch a folder   /   Tether or FTPS"),
+            ("ftps", "Wireless   /   Secure FTP receiver"),
+            ("remote", "Imaging Edge   /   Windows bridge"),
+            ("sim", "Simulator   /   Local proofs"),
+        ):
+            self.route.addItem(text, key)
+        self.route.setCurrentIndex(self.route.findData(self.cam.mode))
+        row(layout, label("Camera", "heading"), self.route)
+        self.hint = tip("")
+        layout.addWidget(self.hint)
+        self.bridge = QWidget()
+        box = QVBoxLayout(self.bridge)
+        box.setContentsMargins(0, 0, 0, 0)
         self.sources = QComboBox()
         self.sources.setMinimumWidth(260)
         self.sources.setSizeAdjustPolicy(
             QComboBox.AdjustToMinimumContentsLengthWithIcon
         )
-        self.sources.setToolTip(
-            "Live view, Shutter and the hotkey use this Remote window. Choose a separate JPEG folder for each camera."
-        )
         self.refresh_button = button("Refresh", self.refresh)
         row(
-            layout,
+            box,
             self.sources,
             self.refresh_button,
             button("Show Remote", self.show_source),
         )
         self.source_info = tip("")
-        layout.addWidget(self.source_info)
-        layout.addWidget(label("2   Match Remote’s JPEG destination", "heading"))
+        box.addWidget(self.source_info)
+        layout.addWidget(self.bridge)
+        self.folder_panel = QWidget()
+        box = QVBoxLayout(self.folder_panel)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.addWidget(label("JPEG destination", "heading"))
         self.saved = host.root / "camera-folder.txt"
         try:
             last = self.saved.read_text(encoding="utf8")
         except (OSError, UnicodeError):
             last = ""
-        self.path = QLineEdit(str(self.cam.folder or last))
-        self.path.setPlaceholderText("Local folder where Remote saves new photos")
-        self.path.setToolTip(
-            "Match the exact destination in Sony Remote. Only new .JPG and .JPEG files enter review."
+        self.path = QLineEdit(
+            str(
+                last
+                if self.cam.mode not in ("folder", "remote")
+                else self.cam.folder or last
+            )
         )
+        self.path.setPlaceholderText("Local folder for completed JPEGs")
         self.browse = button("Choose folder…", self.choose)
-        row(layout, self.path, self.browse)
-        layout.addWidget(
+        row(box, self.path, self.browse)
+        box.addWidget(
             tip(
-                "Use an empty local folder outside the station archive. The picker shows folders only. "
-                "Older shots can be opened with Import JPEG. Disconnect between cameras after transfers finish."
+                "Choose an empty local folder outside the archive. Wait for listening before shooting. Existing files stay out of Review."
             )
         )
-        layout.addWidget(label("3   Verify a new photo", "heading"))
-        layout.addWidget(
+        layout.addWidget(self.folder_panel)
+        self.wifi = QWidget()
+        box = QVBoxLayout(self.wifi)
+        box.setContentsMargins(0, 0, 0, 0)
+        self.local = QLineEdit(
+            self.cam.credentials.host if self.cam.credentials else ""
+        )
+        self.local.setPlaceholderText("Station IPv4")
+        self.peer = QLineEdit(self.cam.peer)
+        self.peer.setPlaceholderText("Camera IPv4")
+        row(box, self.local, self.peer)
+        self.password = QLineEdit(
+            self.cam.credentials.password if self.cam.credentials else ""
+        )
+        self.password.setReadOnly(True)
+        self.password.setEchoMode(QLineEdit.Password)
+        self.prepare = button("Save cacert.pem…", self.certificate)
+        row(box, self.prepare, self.password, button("Show / hide", self.show_password))
+        box.addWidget(
             tip(
-                "Click Connect, wait for the camera light to say listening, then press the camera shutter. "
-                "Confirm one matching photo enters review. A folder alone cannot confirm the USB cable."
+                "Save the public certificate to the card root and import it on the camera. Use the station IP, port 2121, user camera and the password above. Set Secure Protocol on, passive mode, Standard folder, JPEG only. Never ignore a certificate error."
             )
         )
+        box.addWidget(
+            tip(
+                "Connect starts a listener on the specified private network. Allow only the selected camera. Disconnect stops the server. A new app launch requires a fresh certificate and password."
+            )
+        )
+        layout.addWidget(self.wifi)
+        self.controls = Controls(host.tether)
+        layout.addWidget(self.controls)
+        self.info = tip("")
+        layout.addWidget(self.info)
+        layout.addStretch()
         self.message = tip("")
+        self.message.setStyleSheet("color:#99e7c5")
         layout.addWidget(self.message)
         self.connect_button = button("Connect", self.connect_camera, True)
         self.disconnect_button = button("Disconnect", self.disconnect_camera)
+        self.recover_button = button("Recover JPEG", self.recover)
         row(
             layout,
             button("Setup tips", lambda: guide("Camera connection")),
+            self.recover_button,
             self.disconnect_button,
             button("Close", self.reject),
             self.connect_button,
         )
         for action in self.findChildren(QPushButton):
             action.setAutoDefault(False)
+        self.route.currentIndexChanged.connect(self.select_route)
         self.cam.status.connect(self.status)
-        self.refresh()
+        host.tether.changed.connect(self.update_state)
+        host.tether.notice.connect(self.message.setText)
+        self.select_route()
         self.status(host.camera_status)
 
-    def status(self, text):
-        active = self.cam.connected and not self.cam.stop.is_set()
-        running = self.cam.thread and self.cam.thread.is_alive()
-        busy = active or bool(running and not self.cam.stop.is_set())
-        self.disconnect_button.setEnabled(busy)
+    def select_route(self):
+        mode = self.route.currentData()
+        self.bridge.setVisible(mode == "remote")
+        self.wifi.setVisible(mode == "ftps")
+        self.password.setEchoMode(QLineEdit.Password)
+        self.folder_panel.setVisible(mode in ("remote", "folder"))
+        self.hint.setText(
+            {
+                "usb": "Close Imaging Edge and other tether apps. Connect one camera in PC Remote mode. Select Single Shooting and full-size JPEG Fine. Use PC + Camera where available.",
+                "ftps": "Optional transfer only • Use a private camera network. Enter the station and camera addresses before saving the certificate.",
+                "sim": "Practice Live view, settings and F8 without a camera. Sample photos are limited to local proofs.",
+                "folder": "Use the physical shutter. Select the folder where a tether utility or private FTPS receiver puts finished JPEGs. Use unique names and no subfolders.",
+                "remote": "Open Imaging Edge Remote in USB PC Remote mode. Disable both previews in Tools → Settings → Preview. Select the matching Remote window below.",
+            }[mode]
+        )
+        if mode == "remote":
+            self.refresh()
+        self.update_state()
+
+    def update_state(self):
+        busy = self.cam.running() or self.cam.connected
+        for item in (self.local, self.peer, self.prepare):
+            item.setEnabled(not busy)
+        self.disconnect_button.setEnabled(busy and not self.cam.stop.is_set())
         for control in (
+            self.route,
             self.sources,
             self.refresh_button,
             self.browse,
@@ -122,9 +189,98 @@ class CameraConnection(QDialog):
             self.connect_button,
         ):
             control.setEnabled(not busy)
-        self.message.setText(
-            text + (" • Disconnect to change the connection." if busy else "")
+        self.controls.setVisible(self.cam.direct and self.cam.connected)
+        self.connect_button.setVisible(not busy)
+        self.disconnect_button.setVisible(busy)
+        direct = self.route.currentData() in ("usb", "sim")
+        self.info.setVisible(direct and not busy)
+        self.info.setText(
+            "On connection, open Live view for framing and settings. The first shot returns you to Review.\n\nSupported targets   •   a7 II, a7 III, a7R IV and a7R IVA\nCheck the card copy separately. Driver support needs testing on each body."
+            if self.route.currentData() == "usb"
+            else "Try the body shutter button, then compare it with F8. The simulator never opens a USB device."
         )
+        self.recover_button.setEnabled(
+            not busy and not self.host.tether.archiving and not self.host.wizard
+        )
+
+    def status(self, text):
+        self.update_state()
+        self.message.setText(text)
+        if text.startswith("Disconnected"):
+            QTimer.singleShot(120, self, self.update_state)
+
+    def show_password(self):
+        self.password.setEchoMode(
+            QLineEdit.Normal
+            if self.password.echoMode() == QLineEdit.Password
+            else QLineEdit.Password
+        )
+
+    def certificate(self):
+        from wireless import Credentials, private_ip
+
+        try:
+            address = private_ip(self.local.text())
+            self.cam.peer = private_ip(self.peer.text())
+            if self.cam.peer == address:
+                raise ValueError(
+                    "The camera and station must have different addresses."
+                )
+            filename, _ = QFileDialog.getSaveFileName(
+                self,
+                "Export public camera certificate",
+                "cacert.pem",
+                "Certificate (*.pem)",
+            )
+            if not filename:
+                return
+            if Path(filename).name != "cacert.pem":
+                raise ValueError("Use the filename cacert.pem.")
+            creds = self.cam.credentials
+            if not creds or creds.host != address:
+                creds = Credentials(address)
+            Path(filename).write_bytes(creds.public)
+            self.cam.credentials = creds
+            self.password.setText(creds.password)
+            self.message.setText(
+                "Public certificate saved. Import it on the camera and configure the server."
+            )
+        except Exception as exc:
+            self.message.setText(str(exc)[:190])
+
+    def recover(self):
+        inbox = self.host.tether.inbox
+        if not any(inbox.glob("*.jpg")):
+            self.message.setText(
+                "No unclaimed JPEGs. Check camera-inbox for partial transfers and compare the card."
+            )
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Recover one unclaimed original as a local proof",
+            str(inbox),
+            "JPEG (*.jpg)",
+        )
+        if not path:
+            return
+        photo = Path(path)
+        if (
+            photo.is_symlink()
+            or photo.resolve().parent != inbox.resolve()
+            or photo.suffix.lower() != ".jpg"
+        ):
+            self.message.setText("Select a JPEG inside camera-inbox.")
+            return
+        key = photo.stem
+        h = self.host
+        h.tether.archiving.add(key)
+        h.run(
+            photo.read_bytes,
+            lambda data: h.receive(data, "usb:" + key, stored=key, recovery=True),
+            lambda error: h.tether.finish(key, error),
+            intake=True,
+        )
+        self.accept()
 
     def refresh(self):
         preferred = self.cam.target or self.sources.currentData()
@@ -164,7 +320,7 @@ class CameraConnection(QDialog):
 
     def choose(self):
         folder = QFileDialog.getExistingDirectory(
-            self, "Sony Remote JPEG destination", self.path.text()
+            self, "Local JPEG destination", self.path.text()
         )
         if folder:
             self.path.setText(folder)
@@ -177,8 +333,11 @@ class CameraConnection(QDialog):
             return
         if self.host.remote_view:
             self.host.remote_view.close()
-        self.cam.stop.set()
-        self.cam.target = None
+        if self.cam.pending or self.host.tether.archiving:
+            self.message.setText("Wait for the camera transfer to finish.")
+            return
+        self.host.tether.hide()
+        self.cam.disconnect()
         self.host.lights.refresh()
         self.disconnect_button.setEnabled(False)
         self.message.setText("Disconnecting…")
@@ -187,17 +346,53 @@ class CameraConnection(QDialog):
         if self.cam.thread and self.cam.thread.is_alive():
             self.message.setText("Wait for the previous connection to stop.")
             return
+        mode = self.route.currentData()
+        if (
+            self.host.sony_busy
+            or self.host.trigger_pending
+            or self.host.tether.archiving
+        ):
+            self.message.setText("Wait for the previous capture to finish.")
+            return
+        if mode == "sim" and (self.host.wizard or not self.host.preset["test"]):
+            self.message.setText("Use the simulator in Test mode outside Shoot setup.")
+            return
+        if mode == "ftps":
+            from wireless import private_ip
+
+            try:
+                if not self.cam.credentials or self.cam.credentials.host != private_ip(
+                    self.local.text()
+                ):
+                    raise ValueError("Save the camera certificate first.")
+                self.cam.peer = private_ip(self.peer.text())
+                if self.cam.peer == self.cam.credentials.host:
+                    raise ValueError(
+                        "The camera and station must have different addresses."
+                    )
+            except ValueError as exc:
+                self.message.setText(str(exc))
+                return
+        if mode in ("usb", "sim", "ftps"):
+            if self.host.remote_view:
+                self.host.remote_view.close()
+            self.host.lights.last_shot = 0
+            self.host.ready.setText("Check camera")
+            self.cam.status.emit("Connecting • Wait for camera ready before shooting.")
+            self.cam.start(self.host.tether.inbox, mode)
+            self.accept()
+            return
         try:
             raw = self.path.text().strip()
             if not raw or not Path(raw).is_absolute() or raw.startswith(("//", "\\\\")):
-                raise ValueError("Choose a local Sony Remote folder on this computer.")
+                raise ValueError("Choose a local JPEG folder on this computer.")
             folder = Path(raw).resolve(strict=True)
             if not folder.is_dir() or folder.is_relative_to(self.host.root.resolve()):
                 raise ValueError("Choose a folder outside the FocalCircuit archive.")
-            target = self.sources.currentData()
+            target = self.sources.currentData() if mode == "remote" else None
             if target is not None:
                 sony.remote_window(target)
-            elif self.sources.count() > 2:
+            elif mode == "remote" and self.sources.count() > 2:
                 raise ValueError("Select one Remote window for this camera.")
             atomic(self.saved, str(folder).encode("utf8"))
         except (OSError, ValueError, RuntimeError) as exc:
@@ -208,7 +403,7 @@ class CameraConnection(QDialog):
         self.cam.target = target
         self.host.lights.last_shot = 0
         self.host.ready.setText("Check camera")
-        self.cam.start(str(folder))
+        self.cam.start(str(folder), mode)
         self.host.camera_message(
             "Connecting to "
             + str(folder)

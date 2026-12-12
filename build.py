@@ -26,5 +26,10 @@ args = [
     "--exclude-module=IPython",
     "--exclude-module=tkinter",
 ]
+args += [
+    "--add-data=docs/brand/event-station-hero.webp:docs/brand",
+    "--collect-all=awire",
+    "--hidden-import=_cffi_backend",
+]
 args += ["--copy-metadata=windows-capture"]
 run(args + ["app.py"])

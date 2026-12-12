@@ -143,6 +143,7 @@ class Station:
             "create table if not exists actions(at integer, operation text, subject text, detail text)"
         )
         self.last = ""
+        self.previews = {}
 
     def service(self):
         with self.lock:
@@ -246,21 +247,37 @@ class Station:
                 for x in self.db.execute("select data from jobs order by rowid desc")
             ]
 
+    def review_preview(self, code):
+        with self.lock:
+            preview = self.previews.pop(code, None)
+        return (
+            preview
+            if preview is not None
+            else imaging.load(self.root / code / "original.jpg", True)
+        )
+
     def ingest(self, raw, options, source=None):
         digest = hashlib.sha256(raw).hexdigest()
         with self.lock:
-            if (
-                source
-                and self.db.execute(
-                    "select 1 from jobs where source=?", (source,)
+            if source:
+                existing = self.db.execute(
+                    "select data from jobs where source=?", (source,)
                 ).fetchone()
-            ):
-                return
+                if existing:
+                    if source.startswith("usb:"):
+                        old = json.loads(existing[0])
+                        archived = self.root / old["id"] / "original.jpg"
+                        if hashlib.sha256(archived.read_bytes()).hexdigest() != digest:
+                            raise ValueError(
+                                "Previously archived bytes differ. Retain the inbox file for comparison."
+                            )
+                    return
             code = uuid.uuid4().hex
             folder = self.root / code
             folder.mkdir()
             atomic(folder / "original.jpg", raw)
-            thumb = imaging.load(io.BytesIO(raw), True)
+            preview = imaging.load(io.BytesIO(raw), True)
+            thumb = preview.copy()
             thumb.thumbnail((144, 100))
             thumb.save(folder / "thumb.jpg")
             job = dict(
@@ -286,6 +303,9 @@ class Station:
                 self.db.execute(
                     "insert into jobs values(?,?,?)", (code, source, json.dumps(job))
                 )
+            if len(self.previews) >= 3:
+                del self.previews[next(iter(self.previews))]
+            self.previews[code] = preview
             return job
 
     def reprint(self, original, n, pool=None, profiles=None, replacement=None):
@@ -296,7 +316,7 @@ class Station:
             raise ValueError("Unknown replacement")
         if replacement == "QR":
             n = 1
-        if original["stage"] != "Done" or type(n) != int or not 1 <= n <= 99:
+        if original["stage"] != "Done" or type(n) is not int or not 1 <= n <= 99:
             raise ValueError("Select a completed capture and 1–99 copies")
         capture = original.get("capture", original["id"])
         options = dict(original["options"])

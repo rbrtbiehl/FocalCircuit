@@ -49,7 +49,7 @@ class Indicators(QWidget):
             text = text.replace("&", "&&")
             tip += " Click to configure printers."
         if key == "cam":
-            tip += " Click to choose the Sony Remote window and JPEG folder."
+            tip += " Click for camera settings and capture source."
         w.setText("●  " + text)
         w.setToolTip(tip)
         color = {
@@ -92,12 +92,24 @@ class Indicators(QWidget):
             self.light(
                 "cam",
                 "ok" if recent else "warn",
-                "Camera • recent USB photo" if recent else "Camera • USB listening",
-                str(h.cam.folder or "")
+                (
+                    (
+                        "Simulator"
+                        if h.cam.mode == "sim"
+                        else "USB • "
+                        + (h.cam.model.split()[0] if h.cam.model else "camera")
+                    )
+                    if h.cam.direct
+                    else {"folder": "Folder", "ftps": "FTPS", "remote": "Remote"}[
+                        h.cam.mode
+                    ]
+                )
+                + (" • recent" if recent else " • listening"),
+                str(h.cam.model or h.cam.folder or "")
                 + (
                     " • New JPEG received in the last 30 seconds."
                     if recent
-                    else " • Check USB in Remote. Listening alone cannot verify the cable."
+                    else " • Take a fresh photo to verify transfer."
                 ),
             )
         pool = tuple(h.preset.get("pool", []))

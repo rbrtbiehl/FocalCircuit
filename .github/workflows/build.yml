@@ -3,30 +3,40 @@ on: [push, workflow_dispatch]
 permissions:
   contents: read
 env:
-  TAG: v0.6.1-beta.2
-  PACKAGE: FocalCircuit-Windows-x64-Setup-0.6.1-beta.2.zip
+  TAG: v0.6.1-beta.3
+  PACKAGE: FocalCircuit-Windows-x64-Setup-0.6.1-beta.3.zip
+  ZIP_SHA256: 'a2879dd7449049741f19b4ae649bad19c9f3ab5352d507d34b93670ea7df3fce'
   PYTHONUTF8: '1'
+  FC_LOOPBACK: '1'
 jobs:
   verify:
     runs-on: windows-latest
+    timeout-minutes: 25
+    outputs:
+      digest: ${{ steps.archive.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           architecture: x64
-      - run: python -m pip install -r requirements.txt zxing-cpp
+      - run: "python -m pip install --only-binary=:all: -r requirements.txt zxing-cpp"
       - run: "python -m pip install --no-deps --only-binary=:all: -r windows-preview.txt"
+      - run: python -m pip install --no-deps -r wireless-requirements.txt
       - run: python model.py
-      - run: python -m unittest
+      - run: python -m unittest -v
       - run: python package_setup.py
-      - name: Test extracted setup in a clean environment
-        shell: pwsh
+      - name: Verify the manual installer with a fresh Python environment
+        id: archive
         run: |
+          if ((Get-FileHash $env:PACKAGE).Hash -ne $env:ZIP_SHA256) { throw "Unexpected package" }
+          "digest=$env:ZIP_SHA256" | Add-Content $env:GITHUB_OUTPUT
           Expand-Archive $env:PACKAGE -DestinationPath "$env:RUNNER_TEMP/Windows setup"
-          Set-Location "$env:RUNNER_TEMP/Windows setup/FocalCircuit-0.6.1-Beta2"
+          Set-Location "$env:RUNNER_TEMP/Windows setup/FocalCircuit-0.6.1-Beta3"
           .\Setup.cmd --ci
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ($LASTEXITCODE -ne 0) { throw "Setup.cmd failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: Windows-setup
@@ -34,20 +44,35 @@ jobs:
           path: |
             ${{ env.PACKAGE }}
             SHA256SUMS
-  publish:
+  installer:
     needs: verify
-    if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[tester-release]')
+    uses: ./.github/workflows/setup-exe.yml
+    with:
+      digest: ${{ needs.verify.outputs.digest }}
+  publish:
+    needs: [verify, installer]
+    if: github.event_name == 'push' && github.repository == 'rbrtbiehl/FocalCircuit' && github.ref == 'refs/heads/codex/direct-usb-beta' && contains(github.event.head_commit.message, '[tester-release]')
     runs-on: windows-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: Windows-setup
-      - name: Publish verified setup files
+      - uses: actions/download-artifact@v4
+        with:
+          name: Setup-exe
+      - name: Publish the tested Windows prerelease and notices
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ((Get-FileHash $env:PACKAGE).Hash -ne (Get-Content SHA256SUMS).Split(' ')[0]) { throw "Invalid checksum" }
-          gh release create $env:TAG $env:PACKAGE SHA256SUMS --prerelease --target $env:GITHUB_SHA --title "FocalCircuit 0.6.1 • Beta 2 for Windows x64 · Current download" --notes-file TESTER.md
+          if ((Get-FileHash $env:PACKAGE).Hash -ne $env:ZIP_SHA256) { throw "ZIP mismatch" }
+          if ((Get-Content SHA256SUMS -First 1) -ne "$env:ZIP_SHA256  $env:PACKAGE") { throw "Invalid ZIP checksum file" }
+          if ((Get-FileHash Setup.exe).Hash -ne (Get-Content Setup.exe.sha256).Split(' ')[0]) { throw "EXE mismatch" }
+          $assets = @('Setup.exe', $env:PACKAGE, 'SOFTWARE-TERMS.md', 'THIRD-PARTY.md', 'TESTER.md', 'Setup.exe.sha256')
+          $assets | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $_" } | Set-Content SHA256SUMS -Encoding ascii
+          gh release create $env:TAG @assets SHA256SUMS --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --latest=false --title "FocalCircuit 0.6.1 Beta 3 · Direct USB for Windows x64" --notes-file TESTER.md
+          if ($LASTEXITCODE -ne 0) { throw "Release creation failed" }

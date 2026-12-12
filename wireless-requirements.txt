@@ -1,0 +1,2 @@
+# Pure Python source release. Dependencies installed from wheels in requirements.txt.
+pyftpdlib==2.2.0 --hash=sha256:4ba0642078792df63dd3b2e9c8f838f2a3ecf428c7518d5921c0530d53512acf

@@ -8,3 +8,7 @@ dist/
 *.spec
 FocalCircuit Brand Kit*
 models/
+/Setup.exe
+/Setup.exe.sha256
+/FocalCircuit-Windows-x64-Setup-*.zip
+/SHA256SUMS

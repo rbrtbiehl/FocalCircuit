@@ -162,7 +162,7 @@ class Setup(QDialog):
         p.addWidget(self.start)
         p = page(
             "Connect and test the shutter",
-            "Click Camera to match Remote’s window and save folder. Use USB PC Remote mode, JPEG Fine and Single Shooting. When listening, press the camera shutter once. This step is already armed.",
+            "Click Camera and choose Direct USB, a folder or Imaging Edge. Use USB PC Remote mode, JPEG Fine and Single Shooting. When listening, press the camera shutter once. This step is already armed.",
         )
         self.cam = label(h.camera_status)
         self.cam.setWordWrap(True)
@@ -345,6 +345,9 @@ class Setup(QDialog):
         self.h.run(fn, complete, failed)
 
     def reject(self):
+        if self.h.cam.direct and self.h.trigger_pending:
+            self.message.setText("Wait for the shutter request to finish.")
+            return
         if not self.busy:
             if self.armed:
                 self.h.end_trigger()
@@ -418,15 +421,24 @@ class Setup(QDialog):
         self.arm()
         self.h.release()
 
-    def receive(self, data):
+    def receive(self, data, stored=None):
         self.armed = False
 
         def render():
-            raw = imaging.load(io.BytesIO(data), True)
-            atomic(self.folder / "original.jpg", data)
-            return imaging.crop(raw, self.o, True)
+            try:
+                raw = imaging.load(io.BytesIO(data), True)
+                atomic(self.folder / "original.jpg", data)
+                return imaging.crop(raw, self.o, True)
+            except Exception as exc:
+                if stored:
+                    return exc
+                raise
 
         def ready(im):
+            if stored:
+                self.h.tether.finish(stored, im if isinstance(im, Exception) else None)
+                if isinstance(im, Exception):
+                    return
             self.base = im
             if self.o["overlay"] and (self.h.root / self.o["overlay"]).is_file():
                 self.graphic = Image.open(self.h.root / self.o["overlay"]).convert(
@@ -642,7 +654,10 @@ class Setup(QDialog):
                 )
             return verify_ready(
                 h.root,
-                h.cam.thread and h.cam.thread.is_alive() and not h.cam.stop.is_set(),
+                h.cam.thread
+                and h.cam.thread.is_alive()
+                and (not h.cam.session or h.cam.connected)
+                and not h.cam.stop.is_set(),
                 self.names,
                 self.o["size"],
             )

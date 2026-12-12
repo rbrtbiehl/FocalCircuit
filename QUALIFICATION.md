@@ -17,9 +17,11 @@ Copy for each tested configuration. Use synthetic or consented images. Record bu
 | Restricted event, expired link and direct file | Access denied after expiry and no public original | Pending |
 | Clean install and reboot | Complete workflow on each target OS without development tools | Pending |
 
+For each body, follow TESTER.md. Record model and firmware, negotiated USB protocol, driver, physical and F8 counts, failures, resolution, card copies, actual preview motion, verified settings, delay to review and reconnect results. Record wireless results separately. Test that the old shortcut and archive are intact. Do not rely on a simulated exposure for qualification.
+
 Record actual sheet order, outstanding defects, operator approval and release decision.
 
-## Tester release gate · 0.6.1-beta.2
+## Tester release gate · 0.6.1-beta.3
 
 This is an attended engineering trial. Do not run it at a paid event until all relevant rows above pass with actual equipment. Automated coverage includes simulation, fault injection, QR decoding, file checks, a model startup check and UI actions. None of the physical rows above have been signed off.
 
@@ -47,7 +49,7 @@ For bug reports include OS, version, printer queue, media, camera body and firmw
 
 - In Sony Remote disable Viewer previews. Verify the physical shutter, top-row 1 in Remote, and Shutter and F8 in FocalCircuit separately. Expect exactly one JPEG each. Confirm one ARW-only transfer warns and RAW plus JPEG imports once. Check focus after the transfer.
 - Maximize FocalCircuit, disable both Sony program previews and enable Keep on top. Take three physical shots and one software shot. Confirm no Viewer or Remote window covers review, four distinct files arrive and the Live view checkbox agrees with the main one. Restart and confirm the setting. Try Show Remote, open printer settings, switch back and check that the pin resumes each time. Uncheck it and confirm normal window switching.
-- On Windows check for 0.6.1 • Beta 2 in the title. Open Live view before folder setup, then again with Camera active. Move a hand in front of the lens. Record the frame count and confirm motion visually in Window capture, then try Windows thumbnail. Toggle the Sony feed, resize and check the crop. Minimize and close Remote to test error messages. Restore one Remote window and click Reconnect. Take one shot, check return to JPEG review, then disconnect. No shortcut should run against another application.
+- On Windows check for 0.6.1 • Beta 3 in the title. Test the Imaging Edge fallback with a matching Remote window and folder. Move a hand in front of the lens. Record the frame count and confirm motion visually in Window capture, then try Windows thumbnail. Toggle the Sony feed, resize and check the crop. Minimize and close Remote to test error messages. Restore one Remote window and click Reconnect. Take one shot, check return to JPEG review, then disconnect. No shortcut should run against another application.
 - Click both printer lights. Check that both selections remain after refresh. Open each driver's preferences, change paper and check the reported size and margins. Restore the correct stock before testing.
 - Search Photos by name and filter queued, skipped, completed and reprinted jobs. Confirm the selected preview always matches and browsing never prints.
 

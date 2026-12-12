@@ -4,3 +4,7 @@ requests>=2.31,<3
 qrcode>=7.4,<9
 pywin32>=306; sys_platform=="win32"
 mediapipe==1.4.0
+cffi>=2.0,<3
+pyOpenSSL==26.5.1
+pyasyncore==1.0.5
+pyasynchat==1.0.5

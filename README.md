@@ -7,9 +7,15 @@
 
 **Capture. Print. Deliver.** Camera control, on-site printing, and QR delivery for event photographers.
 
-**Only current download — Windows x64 setup · 0.6.1 • Beta 2**
+**Direct USB trial · Windows x64 · 0.6.1 Beta 3**
 
-**[Download Setup.exe](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.2/Setup.exe)** · [Manual setup ZIP](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.2/FocalCircuit-Windows-x64-Setup-0.6.1-beta.2.zip) · [Release files and checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.2)
+[**Download Setup.exe for Windows x64**](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.3/Setup.exe) · [EXE checksum](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.3/Setup.exe.sha256) · [Manual setup ZIP](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.3/FocalCircuit-Windows-x64-Setup-0.6.1-beta.3.zip) · [Checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.3/SHA256SUMS)
+
+[Beta 3 prerelease](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.3) · [Software terms](SOFTWARE-TERMS.md) · [Third-party notices](THIRD-PARTY.md)
+
+Install Python 3.12 x64 with the Windows launcher first. The unsigned installer downloads the dependencies and portrait model. Try Camera → Simulator before connecting equipment. See [the test checklist](TESTER.md) and [the operator guide](GUIDE.md). Beta 3 keeps its orders and settings separate under Pictures/FocalCircuit-USB-Beta. The existing [Beta 2 release](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.2) is a rollback option.
+
+![Live controls with the built-in simulator](docs/screenshots/usb-simulator.png)
 
 Windows setup requires 64-bit Python 3.12 and internet during setup. Older portable builds and Linux downloads have been retired. See [software terms](SOFTWARE-TERMS.md) and [third-party components](THIRD-PARTY.md). Installation and use at paid events are permitted. Redistribution and branding rights are reserved subject to the terms.
 
@@ -33,9 +39,9 @@ These screenshots show the actual Beta 1 interface with a sample photo and local
 
 ### Start on Windows
 
-For the installer, install [Python 3.12 x64](https://www.python.org/downloads/windows/) with the Windows launcher. Close the previous station and back up Pictures\FocalCircuit. Download **Setup.exe** and **Setup.exe.sha256** from the release. In PowerShell, compare `Get-FileHash .\Setup.exe` against the checksum before running the unsigned installer.
+For the installer, install [Python 3.12 x64](https://www.python.org/downloads/windows/) with the Windows launcher. Close the previous station and back up Pictures\FocalCircuit. Use the supplied **Setup.exe** and **Setup.exe.sha256**. In PowerShell, compare `Get-FileHash .\Setup.exe` against the checksum before running the unsigned installer.
 
-Double-click **Setup.exe**, review the terms in the folder it opens, then continue. Setup downloads packages and the portrait model and runs an offline self-test. After setup passes, launch the app from the **FocalCircuit 0.6.1 Beta 2** desktop shortcut. Running Setup.exe again creates a fresh installation and redirects the shortcut.
+Double-click **Setup.exe**, review the terms in the folder it opens, then continue. Setup downloads packages and the portrait model and runs an offline self-test. After setup passes, launch the app from the **FocalCircuit 0.6.1 Beta 3** desktop shortcut. Running Setup.exe again creates a fresh installation and redirects the shortcut.
 
 ### Manual ZIP installation and first test
 
@@ -43,7 +49,7 @@ Double-click **Setup.exe**, review the terms in the folder it opens, then contin
 2. Close previous versions and back up Pictures\FocalCircuit.
 3. Install Python 3.12 x64 with the Windows Python launcher. Extract the setup ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run Setup.cmd with internet access to install packages from PyPI and the model from Google. After the self-test passes, open FocalCircuit.cmd.
 4. In **TEST • Files only**, click **New test shot**, then **Create test proofs**. Look for **Done** in **Print queue**. This first test uses no paper or WordPress account.
-5. For a USB test, leave Sony Imaging Edge Remote running. Choose **Camera** in FocalCircuit, select Remote’s JPEG destination, then press the camera shutter. Look for the new image in the preview.
+5. For Direct USB, quit Imaging Edge and competing programs, connect one body in PC Remote mode and choose **Camera → Direct USB**. Try a physical shot first. Check **Live view**, available settings and F8. **Simulator** allows offline rehearsal. **Watch a folder** and **Wireless** are physical-shutter alternatives.
 
 **Setup tips** opens the Windows checklist. **F1** opens searchable help. To switch printers, click the status light, check the port and driver, choose **Replace queue…**, then check media and apply output settings. Existing work stays assigned until you reroute it in Printer recovery.
 
@@ -51,7 +57,7 @@ Double-click **Setup.exe**, review the terms in the folder it opens, then contin
 
 Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit. Download the Windows setup ZIP from GitHub Releases and verify it against SHA256SUMS. Install Python 3.12 x64 with the Windows Python launcher. Extract the setup ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run Setup.cmd with internet access to install packages from PyPI and the model from Google. After the self-test passes, open FocalCircuit.cmd. Keep your old folder for rollback. Older portable versions require this manual upgrade.
 
-### Sony Remote, printers and photos
+### Optional Imaging Edge fallback, printers and photos
 
 - **Keep the station visible.** In Sony Remote open **Tools → Settings → Preview** and clear **Display preview in Viewer**. Also clear **Display preview with the selected program**. Close Viewer once. Keep Remote open and restored. Maximize FocalCircuit and enable **Keep on top** beside **Hotkey** or in **Live view**. It stays enabled across restarts. **Show Remote** temporarily releases it. Set the camera to full-size JPEG Fine. A new ARW without a matching JPEG triggers a warning.
 - **Shutter and autofocus.** Set **Drive Mode → Single Shooting** before using the software shutter. Confirm that holding **1** takes one picture in Remote. Choose **Camera**. On Windows a single click on Shutter or a tap of F8 holds the Sony key for up to 800 ms. Adjust **Hotkey → Sony autofocus hold** and save. It is a timer and cannot confirm focus lock. The physical shutter works independently.
@@ -76,7 +82,7 @@ For a quick paper test without a camera, choose **Output → Print only**, disco
 ## Run a test
 
 1. Click **New test shot** or **Import JPEG**. Review the full bleed crop. Drag a local transparent PNG on the photo and adjust its width and opacity. Hold **Hold for original** to compare.
-2. Choose a copy count. **Create test proofs** writes files under Pictures/FocalCircuit. Proof QR codes point to local files and will not open on guest phones.
+2. Choose a copy count. **Create test proofs** writes files under Pictures/FocalCircuit-USB-Beta. Proof QR codes point to local files and will not open on guest phones.
 3. Open **Print queue** to search by ID, status or printer. Select a completed capture and choose **Reprint photos + QR**. Enter the number of photo copies. A reprint reuses the checked files and creates one QR sheet. A separate job ID distinguishes the reprint. The original capture ID stays fixed.
 4. **Skip** leaves the original intact. A flagged portrait requires explicit approval. Check all faces yourself. Eye scores are estimates, with reduced coverage for small faces, glasses, angled heads or groups. The software cannot detect every blink or determine where a person is looking with certainty.
 
@@ -86,7 +92,7 @@ Choose **Shoot setup** and enter a name. A public prefix such as `winter-gala` p
 
 Shoot setup defaults to 4x6 Canon Photo Paper Plus Glossy II. The only other size is 5x7. Confirm the paper type in both driver presets because the app cannot sense the stock. Size and paper type stay fixed throughout live operation. Printer matches are keyed by queue, size and stock. Photos request borderless Standard quality. QR sheets request monochrome Draft on the same size stock, using ordinary margins where available. Only the roughly two-inch code and exact filename carry ink. Actual quality, print speed and ink use depend on the driver and stock.
 
-- **Camera.** Select the USB body in Sony Imaging Edge Remote. Click Camera or its status light to pair one Remote window with its own local JPEG destination. Use Show Remote to confirm. Only new or changed .JPG and .JPEG files enter review. Verify physical shutter and live preview with each body.
+- **Camera in bridge mode.** Select the USB body in Sony Imaging Edge Remote. Click Camera or its status light to pair one Remote window with its own local JPEG destination. Use Show Remote to confirm. Only new or changed .JPG and .JPEG files enter review. Verify physical shutter and live preview with each body.
 - **Paper.** Set equivalent system queues to photo stock, simplex, one copy, Standard quality and borderless. Match the actual media to the selected 4x6 or 5x7 size. The app outputs 1200 × 1800 or 1500 × 2100 pixels at 300 ppi, swapping dimensions for landscape. Allow for physical overscan around logos. In Output discover and select queues, then check eligibility. The Windows driver must expose edge-to-edge dimensions. A printer with no suitable driver data is excluded. Validate both sizes with physical test sheets.
 - **Color.** Set a look in Develop and save the capture preset. Fixed profile repeats it. Local Auto estimates corrections offline from each image. AI Suggest and AI Auto send a resized preview to OpenAI when you enter a session key under AI color. Obtain consent before enabling cloud features. Adjustments never update the baseline unless you save again. Confirming before AI returns locks the displayed edit. AI responses arriving late or outside limits are ignored.
 - **Match printers.** In Output choose Match printers. Print one target each on reference A and candidate B. Use a representative review photo. Photograph both sheets in a single frame under even light with locked white balance and exposure. Load that JPEG and click each chart's four crosses clockwise starting at top left, A first. Optional AI review sends only the selected chart panels using the session key. Inspect the suggested relative RGB gains and test the correction before saving. Matching is approximate. Use a fresh uncorrected reference and recalibrate after changing stock, ink or driver settings. The match affects only B's photo output for that queue and paper size.
@@ -101,6 +107,7 @@ Use Python 3.12 in a virtual environment. Use a Windows x64 machine. Then run
 ```sh
 python -m pip install -r requirements.txt zxing-cpp pyinstaller
 python -m pip install --no-deps --only-binary=:all: -r windows-preview.txt
+python -m pip install --no-deps -r wireless-requirements.txt
 python model.py
 python -m unittest -v
 python app.py --self-test

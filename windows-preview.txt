@@ -1,3 +1,4 @@
 # Install with --no-deps after requirements.txt. MediaPipe supplies cv2
 # (opencv-contrib-python) and NumPy. Avoid installing a second cv2 package.
 windows-capture==2.0.1; sys_platform == "win32" --hash=sha256:209c2318e2168802b9afd1005e99499639e8835e71a1e188a3ddc77c7ccc3f04
+awire==0.1.2; sys_platform == "win32" --hash=sha256:b9869eecb7f488ac1ce5058d4b5ba98d68bda5d7f42c6586a1279745cac59400
