@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.ruff_cache/
+.env*
+*.sqlite*
+build/
+dist/
+*.spec
+FocalCircuit Brand Kit*
