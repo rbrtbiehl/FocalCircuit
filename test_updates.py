@@ -167,3 +167,60 @@ class UpdateTests(unittest.TestCase):
             self.assertEqual(
                 start.call_args.kwargs["env"]["PYINSTALLER_RESET_ENVIRONMENT"], "1"
             )
+
+    def test_real_dialog_through_mock_release_and_restart(self):
+        import os
+        import time
+
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QDialog, QPushButton
+
+        from app import QApplication, Window
+
+        app = QApplication.instance() or QApplication([])
+        release, data = package()
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.dict(os.environ, {"LOCALAPPDATA": temp}),
+            patch("updates.check", return_value=release),
+            patch("updates.requests.get", return_value=reply(data)),
+            patch("updates.subprocess.Popen") as launch,
+        ):
+            h = Window(temp)
+            h.show()
+            app.processEvents()
+            trace = []
+            deadline = time.monotonic() + 10
+            timer = QTimer(h)
+
+            def step():
+                dialog = app.activeModalWidget()
+                if not dialog:
+                    return
+                if len(trace) >= 3 or time.monotonic() > deadline:
+                    QDialog.done(dialog, 0)
+                    return
+                if dialog.busy:
+                    return
+                trace.append(dialog.action.text())
+                dialog.shortcut.setChecked(False)
+                dialog.action.click()
+
+            timer.timeout.connect(step)
+            timer.start(50)
+            try:
+                next(
+                    b for b in h.findChildren(QPushButton) if b.text() == "Updates"
+                ).click()
+                self.assertEqual(
+                    trace, ["Check for updates", "Download and install", "Restart now"]
+                )
+                launch.assert_called_once()
+                exe = Path(launch.call_args.args[0][0])
+                self.assertEqual(exe.read_bytes(), b"synthetic")
+                self.assertFalse(h.isVisible())
+            finally:
+                timer.stop()
+                h.close()
+                h.station.db.close()

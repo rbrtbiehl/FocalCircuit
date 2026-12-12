@@ -287,13 +287,13 @@ def open_updates(host):
             else:
                 super().reject()
 
-        def done(self):
+        def finish_request(self):
             self.busy = False
             self.action.setEnabled(True)
             self.back.setText("Close")
 
         def failed(self, exc):
-            self.done()
+            self.finish_request()
             if isinstance(exc, requests.RequestException):
                 self.message.setText(
                     "GitHub could not be reached. Check the network and try again."
@@ -330,7 +330,7 @@ def open_updates(host):
                 host.run(check, self.checked, self.failed)
 
         def checked(self, release):
-            self.done()
+            self.finish_request()
             if self.stop.is_set():
                 self.reject()
                 return
@@ -345,7 +345,7 @@ def open_updates(host):
             self.action.setText("Download and install")
 
         def installed(self, exe):
-            self.done()
+            self.finish_request()
             self.exe = exe
             self.action.setText("Restart now")
             self.shortcut.hide()
