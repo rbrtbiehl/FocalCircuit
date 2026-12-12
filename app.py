@@ -170,7 +170,7 @@ class Window(QMainWindow):
 
     def __init__(self, root):
         super().__init__()
-        self.setWindowTitle("FocalCircuit   /   Event station   •   0.1 alpha")
+        self.setWindowTitle("FocalCircuit   /   Event station   •   0.1.0-alpha.1")
         self.setWindowIcon(QIcon(str(BASE / "icon.svg")))
         self.resize(1270, 790)
         self.station = Station(root)
@@ -193,7 +193,7 @@ class Window(QMainWindow):
         self.timer.start(1800)
         self.workers = ThreadPoolExecutor(4)
         self.intake = ThreadPoolExecutor(1)
-        self.result.connect(self.finish)
+        self.result.connect(self.finish, Qt.QueuedConnection)
         self.cam = Camera()
         self.cam.image.connect(self.receive)
         self.cam.frame.connect(self.frame)
@@ -266,6 +266,7 @@ class Window(QMainWindow):
         row(
             left,
             button("Print queue", self.queue_manager),
+            button("Printer recovery", self.recovery),
             button("Reprint…", self.reprint),
             button("Resume / reconcile", self.resume),
             button("New test shot", self.demo),
@@ -454,6 +455,10 @@ class Window(QMainWindow):
         self.send = button("Create test proofs", self.confirm, True)
         self.skip = button("Skip", self.skip_job)
         row(side, self.skip, self.send)
+        from indicators import Indicators
+
+        self.lights = Indicators(self)
+        box.insertWidget(2, self.lights)
         self.sync()
         self.refresh()
         self.next_job()
@@ -643,6 +648,8 @@ class Window(QMainWindow):
         )
 
     def receive(self, data, source):
+        self.lights.last_shot = time.monotonic()
+        self.lights.refresh()
         self.trigger_pending = None
         self.trigger.setEnabled(True)
         if self.wizard and self.wizard.armed:
@@ -1015,6 +1022,7 @@ class Window(QMainWindow):
 
     def camera_change(self, text):
         if text.startswith("Disconnected"):
+            self.lights.last_shot = 0
             self.trigger_pending = None
             self.trigger.setEnabled(True)
             self.ready.setText("Check camera")
@@ -1149,6 +1157,7 @@ class Window(QMainWindow):
         self.sync()
         atomic(self.settings, json.dumps(self.preset).encode())
         self.note.setText("Output updated for displayed and future photos")
+        self.lights.refresh()
 
     def skip_job(self):
         if self.current:
@@ -1175,7 +1184,8 @@ class Window(QMainWindow):
 
     def drain(self):
         if (
-            self.wizard
+            isinstance(QApplication.activeModalWidget(), QInputDialog)
+            or self.wizard
             or self.pause.isChecked()
             or self.preset["test"]
             or not self.password.text()
@@ -1190,7 +1200,9 @@ class Window(QMainWindow):
             if j["id"] in self.active or self.retry.get(j["id"], 0) > time.monotonic():
                 continue
             if (
-                j["options"]["site"] != self.preset["site"]
+                j["options"]["size"] != self.preset["size"]
+                or j["options"].get("paper") != self.preset.get("paper")
+                or j["options"]["site"] != self.preset["site"]
                 or j["options"]["user"] != self.preset["user"]
             ):
                 continue
@@ -1287,6 +1299,13 @@ class Window(QMainWindow):
             except Exception as ex:
                 QMessageBox.warning(self, "Reprint held", str(ex))
 
+    def recovery(self, j=None):
+        from recovery import Recovery
+
+        dlg = Recovery(self, j or self.get_selected())
+        dlg.exec()
+        dlg.deleteLater()
+
     def queue_manager(self):
         dialog = QDialog(self)
         dialog.setWindowTitle("FocalCircuit   /   Print queue")
@@ -1322,7 +1341,7 @@ class Window(QMainWindow):
                 return
             code = j.get("capture", j["id"])
             info.setText(
-                f"{basename(j)}.jpg   •   Capture {code}   •   Job {j['id']}\nPhoto spool {j.get('Photo', '–')}   •   QR spool {j.get('QR', '–')}   •   {j.get('url', 'Awaiting delivery')}"
+                f"{basename(j)}.jpg   •   Capture {code}   •   Job {j['id']}\nPhoto spool {j.get('Photo', '–')}   •   QR {j.get('qr_printer', '')} spool {j.get('QR', '–')}   •   {j.get('url', 'Awaiting delivery')}"
             )
             repeat.setEnabled(j["stage"] == "Done")
 
@@ -1352,7 +1371,13 @@ class Window(QMainWindow):
                     (
                         basename(j) + ".jpg",
                         when,
-                        "Reprint" if "capture" in j else "Original",
+                        (
+                            j.get("replacement") + " only"
+                            if j.get("replacement")
+                            else "Reprint"
+                            if "capture" in j
+                            else "Original"
+                        ),
                         "TEST" if j["options"]["test"] else "LIVE",
                         j["options"]["size"],
                         str(j.get("copies", "–")) + " copies",
@@ -1395,6 +1420,7 @@ class Window(QMainWindow):
                     else None
                 ),
             ),
+            button("Printer recovery", lambda: self.recovery(selection())),
             repeat,
         )
         jobs.currentItemChanged.connect(details)
@@ -1444,12 +1470,7 @@ class Window(QMainWindow):
             if ans == QMessageBox.Cancel:
                 return
             if ans == QMessageBox.Yes:
-                self.station.save(
-                    j,
-                    ("QR" if "capture" in j else "Publish")
-                    if kind == "Photo"
-                    else "Done",
-                )
+                self.station.save(j, self.station.next_stage(j, kind))
             else:
                 limit = j["copies"] if kind == "Photo" else 1
                 n, ok = QInputDialog.getInt(
@@ -1457,6 +1478,16 @@ class Window(QMainWindow):
                 )
                 if not ok:
                     return
+                j.setdefault("recovery", []).append(
+                    {
+                        "prior_spool": j.get(kind),
+                        "remaining": n,
+                        "printer": j.get("qr_printer")
+                        if kind == "QR"
+                        else j.get("printer"),
+                        "at": time.time(),
+                    }
+                )
                 if kind == "Photo":
                     j["copies"] = n
                 self.station.save(j, kind)
@@ -1472,6 +1503,8 @@ class Window(QMainWindow):
             self.note.setText("Wait for current output jobs to settle before closing.")
             event.ignore()
             return
+        self.timer.stop()
+        self.lights.tick.stop()
         self.cam.stop.set()
         event.accept()
 

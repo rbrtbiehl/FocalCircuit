@@ -35,3 +35,11 @@ This is an attended engineering trial. Do not run it at a paid event until all r
 For each OS, use a consenting test subject and a staging site. Try both 4x6 and 5x7 in separate sessions. Record ten consecutive physical releases, ten mixed-quantity orders, one interrupted upload, one reprint, pause and resume, and a restart. Count paper output and match every filename. Measure time from shutter to preview, approval to first sheet and last photo to scannable QR. Stop testing if a link exposes the wrong file or if an ambiguous job prints twice.
 
 For bug reports include OS, version, printer queue, media, camera body and firmware, steps, expected and actual outcome, and the last visible stage. Redact guest images, names, URLs, IDs and credentials.
+
+### Failure drills
+
+- Pause new output, approve one order, confirm no physical submission, then resume once.
+- Verify each status light with a disconnected device or unreachable site. Record recovery times.
+- Remove one printer from service. Redirect one order, then all waiting orders. Confirm old system submissions remain under operator control. Record every physical sheet.
+- Simulate a spoiled print with a completed order. Replace only the affected photo, then only the QR. Confirm no new upload. Restore the printer after a verified clean sheet and return to Automatic.
+- In a test shoot set a custom hotkey, trigger it once and hold it. Count actual exposures. Repeat with the physical camera shutter. Check the saved PNG placement and opacity, hide it for one capture and restore it.

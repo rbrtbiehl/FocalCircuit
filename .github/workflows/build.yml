@@ -31,3 +31,34 @@ jobs:
             ${{ runner.os == 'Linux' && 'FocalCircuit-linux-x64.tar.gz' || 'dist/FocalCircuit/' }}
             GUIDE.md
             QUALIFICATION.md
+  testers:
+    needs: portable
+    if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[tester-release]')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+      - name: Prepare private tester archives
+        run: |
+          set -eu
+          cp packages/FocalCircuit-ubuntu-24.04/FocalCircuit-linux-x64.tar.gz .
+          tar -xzf FocalCircuit-linux-x64.tar.gz
+          test -x FocalCircuit/FocalCircuit
+          tar -czf FocalCircuit-Linux-x64.tar.gz FocalCircuit GUIDE.md QUALIFICATION.md TESTER.md
+          cp -r packages/FocalCircuit-windows-latest/dist/FocalCircuit windows-stage
+          test -f windows-stage/FocalCircuit.exe
+          mkdir win
+          mv windows-stage win/FocalCircuit
+          cp GUIDE.md QUALIFICATION.md TESTER.md win/
+          (cd win && zip -qr ../FocalCircuit-Windows-x64.zip .)
+          unzip -tq FocalCircuit-Windows-x64.zip
+          sha256sum FocalCircuit-Linux-x64.tar.gz FocalCircuit-Windows-x64.zip > SHA256SUMS
+      - name: Publish tester prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.1.0-alpha.1 FocalCircuit-Linux-x64.tar.gz FocalCircuit-Windows-x64.zip SHA256SUMS --prerelease --target "$GITHUB_SHA" --title "FocalCircuit 0.1.0-alpha.1 • Hardware trial" --notes-file TESTER.md

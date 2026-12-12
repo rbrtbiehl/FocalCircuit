@@ -180,3 +180,21 @@ python build.py
 ```
 
 The model downloader checks the pinned digest. Run the packaged executable with --self-test for an offline launch check. The automated suite uses controlled inputs. Physical cameras, printer drivers, drying time, QR scanning, network performance, cloud corrections and the WordPress deployment must be checked separately using the qualification record. Never commit credentials, guest photographs or event archives.
+
+## Status lights
+
+Read the strip below the main controls. Green means the latest check succeeded. Amber means a check is pending, a printer is out of service, or the camera folder has no recent transfer. Red means check the connection, credentials, driver or disk. Gray means a service is not configured. Hover for detail.
+
+The USB light reflects the direct session or a JPEG received in the last 30 seconds from Sony Remote. Folder monitoring alone cannot verify a physical cable. Printer indicators show configured queue availability and job count for the current paper size. A green queue does not confirm the actual paper, ink or nozzle condition. The WordPress light checks authenticated access about every 30 seconds while live. It does not upload images to test connectivity. Use Shoot setup to confirm actual publishing. The storage indicator warns below 10 GiB and turns red below 1 GiB.
+
+## Printer recovery
+
+Use **Printer recovery** from the main view or Print queue. Choose the problem to see recommended steps. Select the affected printer and click **Take out of service**. That printer is excluded from new scheduling even after a restart. In Test mode the recovery menu affects virtual queues. Restore the live configuration to work with physical queues.
+
+- **One order.** Select the order and a destination, then Route selected. The override applies at the next unsent stage. For a job already in the system spooler, check the printer and reconcile first.
+- **All waiting.** Choose the healthy printer and Route all waiting. This resets individual overrides and changes the default for subsequent submissions in the current pool. Ready, unsent stages in the current shoot can retry. Paused jobs stay held. Reconnect the original pool to finish older orders. Choose Automatic and Route all waiting to return to balancing.
+- **Already submitted.** The app does not remove system jobs. Pause or cancel the old job in the operating system and verify actual sheets. In Reconcile select Yes only if all required sheets arrived. Select No after canceling the old job and enter the remaining number. Use the new destination for those sheets. A delayed QR can be routed separately. Match by public filename at pickup.
+- **Bad sheet on a completed job.** Select Replace photos only for a specified quantity or Replace QR only for one QR. These reuse verified files without another upload. Normal Reprint still includes one QR.
+- **Cleaning and return.** Open maintenance opens printer settings or local CUPS administration. Run the nozzle check and cleaning through Canon's utility or the printer controls. Follow the exact model's instructions. No automatic cleaning command is sent. Check the paper, print a physical test and confirm no old jobs remain. Click Check and restore, confirm the result and return routing to Automatic when appropriate. Rematch color after maintenance.
+
+If all queues are unavailable, wait for a healthy printer and retry the unsubmitted stage. Do not delete the job or create another capture to fix a print fault.

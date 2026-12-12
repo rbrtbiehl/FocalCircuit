@@ -1,0 +1,8 @@
+# FocalCircuit 0.1.0-alpha.1
+
+Private, attended hardware trial for Windows x64 and Linux x64. Start in **Test** and press **F1** for help. Extract the whole package, including the FocalCircuit directory. Launch FocalCircuit.exe on Windows or FocalCircuit on Linux. Linux builds target Ubuntu 24.04 and similar desktops.
+
+This prerelease includes USB capture, shoot setup, overlay placement, color correction and matching, portrait holds, queue recovery, offline upload retry, WordPress delivery, compact monochrome QR sheets and pickup. Use the included qualification checklist before any event.
+
+**Known constraints**  
+Windows requires Sony Imaging Edge Remote over USB. Its software shutter bridge is experimental. Linux requires a driver reporting borderless sizes. The two target Canon printers and Sony bodies still need physical qualification. Cloud AI requires an optional session key. Live WordPress images are public and use predictable filenames. Cleaning runs through the printer or Canon utility. Physical completion and the phone scan require operator confirmation. These builds are unsigned.

@@ -49,3 +49,11 @@ The model downloader verifies the Google Face Landmarker checksum. The portable 
 Use **Shoot setup** with no active reviews. The five pages check disk and WordPress login, connect and arm a fresh camera test, submit targets to two different queues, collect the operator's color and edge-coverage decision, and verify a public test file and printed QR. Check the physical release even when using Sony Remote. Use an empty watch folder. Keep the test image free of sensitive information. Final readiness requires the operator to scan the actual sheet on a phone. The software cannot observe the physical scan or paper exit. Re-run after changing printers or paper.
 
 **Pause output** holds new submissions while captures and reviews continue. Already dispatched system jobs and network calls can finish. Resume output releases held jobs. After a restart, use Resume / reconcile for held jobs. **Pickup** lists uncollected jobs by photo submission time with their thumbnail, printer, capture ID and QR status. Search by the printed JPEG filename and mark collected after handing over the complete set. Use the queue for reprints.
+
+## Printer recovery and status
+
+The main status strip reports direct camera or recent folder activity, individual printer availability, authenticated WordPress access and disk space. Printer recovery can remove a queue from service, redirect one or all waiting orders, isolate uncertain submissions, replace only damaged sheets and guide the operator through maintenance. A QR follows its photo printer when available. A reroute can send it to another healthy queue. Match by the printed filename. See [Printer recovery](GUIDE.md#printer-recovery).
+
+## Tester package
+
+Use the private GitHub prerelease, verify SHA256SUMS and extract the complete package. On Windows launch FocalCircuit.exe from the extracted FocalCircuit directory. On Linux start FocalCircuit inside the extracted directory. Read GUIDE.md before physical testing. Use QUALIFICATION.md to record results. Packages are unsigned. No credentials or event files are included.

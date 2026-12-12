@@ -97,7 +97,15 @@ class Pipeline(unittest.TestCase):
         self.driver.submit.assert_called_once()
 
     def test_wordpress(self):
-        j = self.job(dict(DEFAULT, test=False, user="test", site="https://example.org"))
+        j = self.job(
+            dict(
+                DEFAULT,
+                test=False,
+                pool=["PIXMA A", "PIXMA B"],
+                user="test",
+                site="https://example.org",
+            )
+        )
         with (
             patch("station.requests.post") as post,
             patch("station.requests.get") as get,
@@ -230,7 +238,13 @@ class Extended(unittest.TestCase):
             driver = printers.Proof()
             j = s.ingest(
                 jpeg(),
-                dict(DEFAULT, test=False, site="https://example.org", user="operator"),
+                dict(
+                    DEFAULT,
+                    test=False,
+                    pool=["PIXMA A", "PIXMA B"],
+                    site="https://example.org",
+                    user="operator",
+                ),
             )
             j["copies"] = 1
             s.save(j, "Render")
@@ -312,6 +326,7 @@ class Extended(unittest.TestCase):
             d = printers.Proof()
             with (
                 patch("setup_shoot.check_site"),
+                patch("indicators.check_site"),
                 patch("setup_shoot.printers.backend", return_value=d),
                 patch.object(QMessageBox, "question", return_value=QMessageBox.Yes),
                 patch(
@@ -421,6 +436,7 @@ class Extended(unittest.TestCase):
                 DEFAULT,
                 prefix="Winter Gala",
                 test=False,
+                pool=["PIXMA A", "PIXMA B"],
                 site="https://photos.example.org",
                 user="u",
             )
@@ -606,3 +622,82 @@ class Extended(unittest.TestCase):
             }
             with self.assertRaises(ValueError):
                 imaging.advise(Image.new("RGB", (100, 100)), "session", "model")
+
+    def test_recovery_routes_and_repairs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            s = Station(folder)
+            a = s.ingest(jpeg(), DEFAULT)
+            a["copies"] = 3
+            s.save(a, "Render")
+            s.maintenance("PIXMA A", "Cleaning")
+            s.db.close()
+            s = Station(folder)
+            self.assertEqual(s.route(a), ["PIXMA B"])
+            with self.assertRaises(ValueError):
+                s.redirect(a["id"], "PIXMA A")
+            s.process(a)
+            self.assertEqual(a["printer"], "PIXMA B")
+            s.maintenance("PIXMA A", None)
+            s.redirect("*", "PIXMA A", test=True)
+            j = s.reprint(a, 2, replacement="Photo")
+            self.assertEqual(s.route(j), ["PIXMA A"])
+            s.redirect(j["id"], "PIXMA B")
+            d = printers.Proof()
+            with patch("station.upload") as upload:
+                s.process(j, driver=d)
+                self.assertEqual(j["printer"], "PIXMA B")
+                self.assertEqual(j["stage"], "Done")
+                self.assertEqual(len(d.files), 2)
+                qr = s.reprint(a, 1, replacement="QR")
+                s.process(qr, driver=d)
+                self.assertEqual(qr["qr_printer"], "PIXMA A")
+                self.assertEqual(len(d.files), 3)
+                upload.assert_not_called()
+            s.redirect("*", None, test=True)
+            self.assertEqual(len(s.route(qr)), 2)
+            s.db.close()
+
+    def test_status_panel_and_recovery_menu(self):
+        from recovery import Recovery
+
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as folder:
+            h = Window(folder)
+            h.show()
+            h.cam.connected = True
+            h.lights.refresh()
+            self.assertIn("USB", h.lights.fields["cam"].text())
+            self.assertIn("inactive", h.lights.fields["wp"].text())
+            dialog = Recovery(h)
+            dialog.isolate()
+            self.assertIn("PIXMA A", h.station.service())
+            h.preset["pool"] = ["PIXMA A", "PIXMA B"]
+            with patch("indicators.printers.backend", return_value=printers.Proof()):
+                h.lights.refresh()
+                end = time.monotonic() + 3
+                while h.lights.busy and time.monotonic() < end:
+                    app.processEvents()
+                    time.sleep(0.01)
+                self.assertIn("service", h.lights.fields["queue-0"].text())
+                self.assertIn("0 jobs", h.lights.fields["queue-1"].text())
+            dialog.close()
+            h.close()
+            h.station.db.close()
+
+    def test_ambiguous_job_does_not_move(self):
+        with tempfile.TemporaryDirectory() as folder:
+            s = Station(folder)
+            j = s.ingest(jpeg(), DEFAULT)
+            j["copies"] = 2
+            s.save(j, "Render")
+            d = printers.Proof()
+            d.state = lambda *args: "failed"
+            with self.assertRaises(RuntimeError):
+                s.process(j, driver=d)
+            self.assertEqual(j["stage"], "Waiting Photo")
+            s.maintenance(j["printer"], "Paper jam")
+            s.redirect(j["id"], "PIXMA B")
+            with self.assertRaises(RuntimeError):
+                s.process(j, driver=d)
+            self.assertEqual(len(d.files), 2)
+            s.db.close()

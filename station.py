@@ -119,7 +119,92 @@ class Station:
         self.db.execute(
             "create table if not exists counters(prefix text primary key, value integer not null)"
         )
+        self.db.execute(
+            "create table if not exists service(name text primary key, reason text not null)"
+        )
+        self.db.execute(
+            "create table if not exists routes(job text primary key, destination text not null)"
+        )
+        self.db.execute(
+            "create table if not exists actions(at integer, operation text, subject text, detail text)"
+        )
         self.last = ""
+
+    def service(self):
+        with self.lock:
+            return dict(self.db.execute("select name,reason from service"))
+
+    def maintenance(self, name, reason):
+        with self.lock, self.db:
+            if reason:
+                self.db.execute(
+                    "insert or replace into service values(?,?)", (name, reason)
+                )
+            else:
+                self.db.execute("delete from service where name=?", (name,))
+            self.db.execute(
+                "insert into actions values(?,?,?,?)",
+                (time.time_ns(), "service", name, reason or "restored"),
+            )
+
+    def destination(self, job):
+        with self.lock:
+            row = self.db.execute(
+                "select destination from routes where job=?", (job,)
+            ).fetchone()
+        return row[0] if row else "Automatic"
+
+    def redirect(self, job, destination, test=False):
+        with self.lock, self.db:
+            if job == "*":
+                job = "*test" if test else "*"
+                for stored in self.rows():
+                    if stored["options"]["test"] == test:
+                        self.db.execute(
+                            "delete from routes where job=?", (stored["id"],)
+                        )
+            if destination:
+                if destination in self.service():
+                    raise ValueError("Destination is out of service")
+                self.db.execute(
+                    "insert or replace into routes values(?,?)", (job, destination)
+                )
+            else:
+                self.db.execute("delete from routes where job=?", (job,))
+            self.db.execute(
+                "insert into actions values(?,?,?,?)",
+                (time.time_ns(), "redirect", job, destination or "automatic"),
+            )
+
+    def route(self, j):
+        with self.lock:
+            pool = (
+                ["PIXMA A", "PIXMA B"] if j["options"]["test"] else j["options"]["pool"]
+            )
+            blocked = self.service()
+            group = "*test" if j["options"]["test"] else "*"
+            routes = dict(
+                self.db.execute(
+                    "select job,destination from routes where job in (?,?)",
+                    (j["id"], group),
+                )
+            )
+            chosen = routes.get(j["id"]) or routes.get(group)
+            if chosen and chosen not in pool:
+                if j["id"] in routes:
+                    raise RuntimeError(
+                        "Destination outside this capture's printer pool"
+                    )
+                chosen = None
+            if chosen and chosen not in blocked:
+                return [chosen]
+            return [name for name in pool if name not in blocked]
+
+    @staticmethod
+    def next_stage(j, kind):
+        if kind == "QR" or j.get("replacement") == "Photo":
+            return "Done"
+        return "QR" if "capture" in j else "Publish"
 
     def next_name(self, text):
         key = prefix(text)
@@ -179,7 +264,11 @@ class Station:
                 )
             return job
 
-    def reprint(self, original, n, pool=None, profiles=None):
+    def reprint(self, original, n, pool=None, profiles=None, replacement=None):
+        if replacement not in (None, "Photo", "QR"):
+            raise ValueError("Unknown replacement")
+        if replacement == "QR":
+            n = 1
         if original["stage"] != "Done" or type(n) != int or not 1 <= n <= 99:
             raise ValueError("Select a completed capture and 1–99 copies")
         capture = original.get("capture", original["id"])
@@ -193,11 +282,15 @@ class Station:
             id=uuid.uuid4().hex,
             capture=capture,
             filename=basename(original),
-            stage="Photo",
+            stage="QR" if replacement == "QR" else "Photo",
+            replacement=replacement,
+            printer=original.get("printer"),
             copies=n,
             options=options,
         )
         self.check_pair(job)
+        if replacement:
+            job["picked"] = time.time()
         with self.lock, self.db:
             self.db.execute(
                 "insert into jobs values(?,?,?)", (job["id"], None, json.dumps(job))
@@ -309,7 +402,22 @@ class Station:
                     j["resume"] = kind
                     self.save(j, "Held")
                     raise RuntimeError("Output paused")
-                counts = driver.counts(o["pool"], o["size"])
+                pool = self.route(j)
+                if not pool:
+                    raise RuntimeError(
+                        "All printers are out of service • open Printer recovery"
+                    )
+                counts = {
+                    k: v for k, v in driver.counts(pool, o["size"]).items() if k in pool
+                }
+                if not counts:
+                    raise RuntimeError(
+                        "No eligible printer. Check paper, queue and connection."
+                    )
+                if self.paused or self.route(j) != pool:
+                    raise RuntimeError(
+                        "Routing changed. Retry after checking destination."
+                    )
                 if kind == "Photo":
                     name = printers.choose(counts, self.last)
                     j["printer"] = name
@@ -331,9 +439,14 @@ class Station:
                         )
                         corrected.save(path, dpi=(300, 300))
                 else:
-                    name = j["printer"]
+                    name = j.get("printer")
                     if name not in counts:
-                        raise RuntimeError("Assigned printer unavailable")
+                        name = printers.choose(counts, self.last)
+                    j["qr_printer"] = name
+                if self.paused or name not in self.route(j):
+                    raise RuntimeError(
+                        "Printer paused. Check the queue before resuming."
+                    )
                 j[kind + "Submitted"] = time.time_ns()
                 self.save(j, "Check " + kind)
                 j[kind] = driver.submit(
@@ -344,12 +457,17 @@ class Station:
                 self.save(j, "Waiting " + kind)
         end = time.monotonic() + wait
         while True:
-            state = driver.state(j["printer"], j[kind])
+            device = (
+                j.get("qr_printer", j.get("printer")) if kind == "QR" else j["printer"]
+            )
+            if device in self.service():
+                raise RuntimeError(
+                    "Printer taken offline. Reconcile the existing spool job first."
+                )
+            state = driver.state(device, j[kind])
             if state == "done":
                 break
             if state == "failed" or time.monotonic() >= end:
                 raise RuntimeError("Check physical output")
             time.sleep(0.6)
-        self.save(
-            j, ("QR" if "capture" in j else "Publish") if kind == "Photo" else "Done"
-        )
+        self.save(j, self.next_stage(j, kind))

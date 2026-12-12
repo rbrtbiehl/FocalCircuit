@@ -394,6 +394,11 @@ class Setup(QDialog):
             self.message.setText("Check the loaded stock and each driver preset first.")
             return
         self.names = [i.text() for i in self.queues.selectedItems()]
+        if any(name in self.h.station.service() for name in self.names):
+            self.message.setText(
+                "A selected printer is out of service. Restore it in Printer recovery first."
+            )
+            return
         if len(self.names) != 2:
             self.message.setText("Choose exactly two printers.")
             return

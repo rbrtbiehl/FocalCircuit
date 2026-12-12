@@ -13,6 +13,14 @@ from PySide6.QtWidgets import (
 )
 
 TIPS = {
+    "Printer recovery": "Isolate a printer, reroute waiting work or replace only damaged sheets.",
+    "Take out of service": "Prevent new submissions to this device. The operating system may still finish earlier work.",
+    "Check and restore": "Verify queue eligibility and confirm a good physical test print before restoring the device.",
+    "Open maintenance": "Open system printer settings for maintenance and spool management.",
+    "Route selected": "Change the next unsubmitted output for this order only.",
+    "Route all waiting": "Apply a pool override to waiting and future submissions. This does not cancel system jobs.",
+    "Replace photos only": "Replace damaged photo sheets without repeating the QR or upload.",
+    "Replace QR only": "Replace a damaged QR using the archived verified file.",
     "USB": "Open a direct USB connection on Linux. Use Imaging Edge Remote with Sony USB folder on Windows.",
     "Sony USB folder": "Select the local output folder of your USB tether software. Only new JPEGs will be received.",
     "Disconnect": "Release the camera connection. Check pending file transfers first.",
@@ -140,6 +148,8 @@ class Context(QObject):
                     "Color matching",
                     "Shoot setup",
                 ][w.pages.currentIndex()]
+            elif w and "Printer recovery" in w.windowTitle():
+                topic = "Printer recovery"
             elif w and "Match printers" in w.windowTitle():
                 topic = "Color matching"
             elif w and (
