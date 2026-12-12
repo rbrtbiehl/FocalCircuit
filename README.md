@@ -9,9 +9,9 @@
 
 **Only current download — Windows x64 setup · 0.6.1 • Beta 2**
 
-**[Download for Windows x64 (.zip)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.2/FocalCircuit-Windows-x64-Setup-0.6.1-beta.2.zip)** · [Release files and checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.2)
+**[Download Setup.exe](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.2/Setup.exe)** · [Manual setup ZIP](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.2/FocalCircuit-Windows-x64-Setup-0.6.1-beta.2.zip) · [Release files and checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.2)
 
-The Windows setup ZIP requires 64-bit Python 3.12 and internet during setup. Older portable builds and Linux downloads have been retired. See [software terms](SOFTWARE-TERMS.md) and [third-party components](THIRD-PARTY.md). Installation and use at paid events are permitted. Redistribution and branding rights are reserved subject to the terms.
+Windows setup requires 64-bit Python 3.12 and internet during setup. Older portable builds and Linux downloads have been retired. See [software terms](SOFTWARE-TERMS.md) and [third-party components](THIRD-PARTY.md). Installation and use at paid events are permitted. Redistribution and branding rights are reserved subject to the terms.
 
 ![Tethered camera, laptop, and event photo printer](docs/brand/event-station-hero.webp)
 
@@ -32,6 +32,12 @@ These screenshots show the actual Beta 1 interface with a sample photo and local
 ## Install and operate
 
 ### Start on Windows
+
+For the installer, install [Python 3.12 x64](https://www.python.org/downloads/windows/) with the Windows launcher. Close the previous station and back up Pictures\FocalCircuit. Download **Setup.exe** and **Setup.exe.sha256** from the release. In PowerShell, compare `Get-FileHash .\Setup.exe` against the checksum before running the unsigned installer.
+
+Double-click **Setup.exe**, review the terms in the folder it opens, then continue. Setup downloads packages and the portrait model and runs an offline self-test. After setup passes, launch the app from the **FocalCircuit 0.6.1 Beta 2** desktop shortcut. Running Setup.exe again creates a fresh installation and redirects the shortcut.
+
+### Manual ZIP installation and first test
 
 1. Download the setup ZIP and compare its SHA-256 with SHA256SUMS using the [preflight guide](PREINSTALL.md).
 2. Close previous versions and back up Pictures\FocalCircuit.
