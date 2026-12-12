@@ -289,8 +289,9 @@ class Extended(unittest.TestCase):
             s.db.close()
 
     def test_wizard(self):
-        from setup_shoot import Setup
         from PySide6.QtWidgets import QMessageBox
+
+        from setup_shoot import Setup
 
         with tempfile.TemporaryDirectory() as folder:
             app = QApplication.instance() or QApplication([])
@@ -319,6 +320,8 @@ class Extended(unittest.TestCase):
                 ),
                 patch("setup_shoot.verify"),
             ):
+                w.shoot.setText("Winter Gala")
+                w.prefix.setText("winter-gala")
                 w.site.setText("https://example.org")
                 w.user.setText("operator")
                 w.password.setText("test-only")
@@ -347,6 +350,7 @@ class Extended(unittest.TestCase):
                 wait()
                 self.assertIn("Ready for shoot", h.ready.text(), w.message.text())
                 self.assertEqual(len(h.preset["pool"]), 2)
+                self.assertFalse(h.size.isEnabled())
                 self.assertNotIn("test-only", h.settings.read_text())
             h.close()
             h.station.db.close()
@@ -367,4 +371,77 @@ class Extended(unittest.TestCase):
             s.save(j, j.pop("resume"))
             s.process(j, driver=d)
             self.assertEqual(len(d.files), 2)
+            s.db.close()
+
+    def test_mono_qr_only(self):
+        driver = printers.Cups.__new__(printers.Cups)
+        driver.c = Mock()
+        driver.options = {"A": {"media": "4x6.Borderless"}}
+        driver.submit("A", Path("shot-QR.png"), 1)
+        self.assertEqual(
+            driver.c.printFile.call_args.args[-1]["print-color-mode"], "monochrome"
+        )
+        driver.submit("A", Path("shot-photo.jpg"), 2)
+        self.assertNotIn("print-color-mode", driver.c.printFile.call_args.args[-1])
+        self.assertEqual(driver.c.printFile.call_args.args[-1]["print-quality"], "4")
+        for size in imaging.SIZES:
+            page = imaging.sheet("https://example.org/image.jpg", size, "123")
+            self.assertEqual(page.mode, "1")
+            self.assertEqual(
+                zxingcpp.read_barcode(page.convert("L")).text,
+                "https://example.org/image.jpg",
+            )
+
+    def test_named_pair(self):
+        from station import prefix
+
+        self.assertEqual(prefix("   Wintér / Gala &  "), "winter-gala")
+        with tempfile.TemporaryDirectory() as folder:
+            s = Station(folder)
+            options = dict(
+                DEFAULT,
+                prefix="Winter Gala",
+                test=False,
+                site="https://photos.example.org",
+                user="u",
+            )
+            a = s.ingest(jpeg(), options)
+            self.assertEqual(a["filename"], "winter-gala-0001")
+            s.db.close()
+            s = Station(folder)
+            b = s.ingest(jpeg(), options)
+            self.assertEqual(b["filename"], "winter-gala-0002")
+            for j in (b, a):
+                j["copies"] = 1
+                s.save(j, "Render")
+                driver = printers.Proof()
+                url = options["site"] + "/" + j["filename"] + ".jpg"
+                with (
+                    patch("station.requests.post") as post,
+                    patch("station.requests.get") as get,
+                ):
+                    post.return_value.status_code = 201
+                    post.return_value.json.return_value = {"id": 1, "source_url": url}
+                    get.side_effect = lambda *args, **kw: Mock(
+                        status_code=200, content=post.call_args.kwargs["data"]
+                    )
+                    s.process(j, "secret", driver)
+                    self.assertIn(
+                        j["filename"] + ".jpg",
+                        post.call_args.kwargs["headers"]["Content-Disposition"],
+                    )
+                    self.assertTrue(
+                        (s.root / j["id"] / (j["filename"] + "-QR.png")).exists()
+                    )
+                    with Image.open(driver.files[1]) as page:
+                        self.assertEqual(page.mode, "1")
+                        self.assertEqual(zxingcpp.read_barcode(page).text, url)
+                        self.assertEqual(
+                            page.crop((0, 1050, page.width, page.height)).getextrema(),
+                            (255, 255),
+                        )
+                    reprint = s.reprint(j, 2)
+                    s.process(reprint, driver=driver)
+                    post.assert_called_once()
+                    self.assertEqual(reprint["filename"], j["filename"])
             s.db.close()

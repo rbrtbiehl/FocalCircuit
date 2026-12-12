@@ -186,25 +186,27 @@ def sheet(url, size, code):
     qr = qrcode.QRCode(border=5, error_correction=qrcode.constants.ERROR_CORRECT_M)
     qr.add_data(url)
     qr.make(fit=True)
-    qr.box_size = int(width * 0.78) // (qr.modules_count + 10)
-    if qr.box_size < 4:
-        raise ValueError("URL too long")
-    stamp = qr.make_image().convert("RGB")
-    page.paste(stamp, ((width - stamp.width) // 2, (height - stamp.height) // 2))
+    # 2.15 inches including the quiet zone at 300 ppi, using whole pixels per module.
+    qr.box_size = max(5, 645 // (qr.modules_count + 10))
+    stamp = qr.make_image().convert("1")
+    if stamp.width > width - 300:
+        raise ValueError("Use a shorter WordPress URL")
+    top = 140
+    page.paste(stamp, ((width - stamp.width) // 2, top))
     draw = ImageDraw.Draw(page)
-    for label, frac, pt in [
-        ("Scan to download your photo", 0.81, 49),
-        (code.upper(), 0.88, 34),
-    ]:
+    filename = code + ".jpg"
+    for pt in range(33, 14, -1):
         try:
             font = ImageFont.truetype("DejaVuSans.ttf", pt)
         except OSError:
             font = ImageFont.load_default(size=pt)
-        draw.text(
-            (width // 2, int(height * frac)),
-            label,
-            fill="#101321",
-            font=font,
-            anchor="mm",
-        )
-    return page
+        if draw.textlength(filename, font=font) <= width - 250:
+            break
+    draw.text(
+        (width // 2, top + stamp.height + 18),
+        filename,
+        fill="black",
+        font=font,
+        anchor="mm",
+    )
+    return page.convert("1", dither=Image.Dither.NONE)

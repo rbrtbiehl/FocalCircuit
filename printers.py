@@ -42,6 +42,7 @@ class Cups:
         self.options = {}
 
     def counts(self, pool, size):
+        self.qr_options = {}
         jobs = self.c.getJobs(which_jobs="not-completed", my_jobs=False)
         found = {}
         for name in pool:
@@ -82,6 +83,23 @@ class Cups:
             records = a.get("media-col-database", [])
             if isinstance(records, dict):
                 records = [records]
+            for m in records:
+                if not isinstance(m, dict):
+                    continue
+                dim = m.get("media-size", {})
+                key = m.get("media-key") or m.get("media-size-name")
+                if (
+                    key
+                    and m.get("media-left-margin", 0) > 0
+                    and match(
+                        size,
+                        dim.get("x-dimension", 0) / 2540,
+                        dim.get("y-dimension", 0) / 2540,
+                        5,
+                    )
+                ):
+                    self.qr_options[name] = {"media": key}
+                    break
             for media in records:
                 if not isinstance(media, dict):
                     continue
@@ -115,7 +133,22 @@ class Cups:
             name,
             str(path),
             path.stem,
-            {**self.options[name], "copies": str(n)},
+            {
+                **self.options[name],
+                "copies": str(n),
+                "print-quality": "4",
+                **(
+                    {
+                        **getattr(self, "qr_options", {}).get(name, {}),
+                        "print-color-mode": "monochrome",
+                        "ColorModel": "Gray",
+                        "print-quality": "3",
+                        "print-scaling": "fit",
+                    }
+                    if path.stem.endswith("-QR")
+                    else {}
+                ),
+            },
         )
 
     def state(self, name, job):
@@ -132,7 +165,27 @@ class Windows:
         self.w = win32print
         self.ui = win32ui
 
-    def dc(self, name):
+    def dc(self, name, mono=False):
+        if sys.platform == "win32":
+            import win32con
+            import win32gui
+
+            h = self.w.OpenPrinter(name)
+            try:
+                mode = self.w.GetPrinter(h, 2)["pDevMode"]
+                if mode is not None:
+                    mode.Fields |= (
+                        win32con.DM_PRINTQUALITY
+                        | win32con.DM_COPIES
+                        | win32con.DM_COLOR
+                    )
+                    mode.PrintQuality = -1 if mono else -3
+                    mode.Color = 1 if mono else 2
+                    mode.Copies = 1
+                    handle = win32gui.CreateDC("WINSPOOL", name, mode)
+                    return self.ui.CreateDCFromHandle(handle)
+            finally:
+                self.w.ClosePrinter(h)
         dc = self.ui.CreateDC()
         dc.CreatePrinterDC(name)
         return dc
@@ -174,12 +227,28 @@ class Windows:
     def submit(self, name, path, n):
         from PIL import ImageWin
 
-        dc = self.dc(name)
+        dc = self.dc(name, path.stem.endswith("-QR"))
         try:
+            x, y, w, h, ox, oy, pw, ph = [
+                dc.GetDeviceCaps(i) for i in (88, 90, 8, 10, 112, 113, 110, 111)
+            ]
+            mono = path.stem.endswith("-QR")
+            if (not mono and (ox > 0 or oy > 0 or w < pw or h < ph)) or not match(
+                self.size, pw / x, ph / y, 8
+            ):
+                raise RuntimeError(
+                    "Driver changed borderless dimensions. Check the queue."
+                )
             im = Image.open(path).convert("RGB")
             w, h = dc.GetDeviceCaps(8), dc.GetDeviceCaps(10)
             if (w > h) != (im.width > im.height):
                 im = im.transpose(Image.Transpose.ROTATE_90)
+            rect = (0, 0, w, h)
+            if mono:
+                scale = min(w / pw, h / ph)
+                dx, dy = round(pw * scale), round(ph * scale)
+                left = (w - dx) // 2
+                rect = (left, 0, left + dx, dy)
             dib = ImageWin.Dib(im)
             # PyCDC.StartDoc may discard the native spool ID. Use GDI directly.
             import ctypes as ct
@@ -202,7 +271,7 @@ class Windows:
             for _ in range(n):
                 if gdi.StartPage(handle) <= 0:
                     raise RuntimeError("Page start failed")
-                dib.draw(dc.GetHandleOutput(), (0, 0, w, h))
+                dib.draw(dc.GetHandleOutput(), rect)
                 if gdi.EndPage(handle) <= 0:
                     raise RuntimeError("Page end failed")
             if gdi.EndDoc(handle) <= 0:

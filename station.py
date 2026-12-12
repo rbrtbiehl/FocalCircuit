@@ -2,9 +2,11 @@ import hashlib
 import io
 import json
 import os
+import re
 import sqlite3
 import threading
 import time
+import unicodedata
 import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -15,6 +17,15 @@ from PIL import Image
 import calibration
 import imaging
 import printers
+
+
+def prefix(text):
+    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub("[^a-z0-9]+", "-", ascii_text.lower()).strip("-")[:32].rstrip("-")
+
+
+def basename(job):
+    return job.get("filename") or job.get("capture") or job["id"]
 
 
 def atomic(path, data):
@@ -79,16 +90,16 @@ def reconcile(job, password):
     site = opts["site"].rstrip("/")
     r = requests.get(
         site + "/wp-json/wp/v2/media",
-        params={"slug": job["id"]},
+        params={"slug": basename(job)},
         auth=(opts["user"], password),
         timeout=(5, 15),
         allow_redirects=False,
     )
     if r.status_code != 200:
         raise RuntimeError("Cannot reconcile WordPress upload")
-    matches = [item for item in r.json() if item.get("slug") == job["id"]]
+    matches = [item for item in r.json() if item.get("slug") == basename(job)]
     if len(matches) == 1:
-        return matches[0]["id"], original_url(matches[0], job["id"] + ".jpg")
+        return matches[0]["id"], original_url(matches[0], basename(job) + ".jpg")
     raise RuntimeError("Check WordPress for the capture ID before retrying")
 
 
@@ -105,7 +116,18 @@ class Station:
         self.db.execute(
             "create table if not exists jobs(id text primary key, source text unique, data text)"
         )
+        self.db.execute(
+            "create table if not exists counters(prefix text primary key, value integer not null)"
+        )
         self.last = ""
+
+    def next_name(self, text):
+        key = prefix(text)
+        with self.lock:
+            row = self.db.execute(
+                "select value from counters where prefix=?", (key,)
+            ).fetchone()
+        return f"{key}-{(row[0] if row else 0) + 1:04d}"
 
     def save(self, j, stage):
         j["stage"] = stage
@@ -140,6 +162,18 @@ class Station:
             thumb.save(folder / "thumb.jpg")
             job = dict(id=code, stage="Review", options=options, digest=digest)
             with self.db:
+                key = prefix(options.get("prefix", ""))
+                if key and not options.get("demo"):
+                    if options.get("test"):
+                        key += "-proof"
+                    self.db.execute(
+                        "insert into counters values(?,1) on conflict(prefix) do update set value=value+1",
+                        (key,),
+                    )
+                    number = self.db.execute(
+                        "select value from counters where prefix=?", (key,)
+                    ).fetchone()[0]
+                    job["filename"] = f"{key}-{number:04d}"
                 self.db.execute(
                     "insert into jobs values(?,?,?)", (code, source, json.dumps(job))
                 )
@@ -158,6 +192,7 @@ class Station:
         job.update(
             id=uuid.uuid4().hex,
             capture=capture,
+            filename=basename(original),
             stage="Photo",
             copies=n,
             options=options,
@@ -178,7 +213,7 @@ class Station:
         ):
             if (
                 hashlib.sha256(
-                    (self.root / code / (code + suffix)).read_bytes()
+                    (self.root / code / (basename(j) + suffix)).read_bytes()
                 ).hexdigest()
                 != j[key]
             ):
@@ -190,6 +225,7 @@ class Station:
         if "capture" in j:
             self.check_pair(j)
         folder = self.root / code
+        code = basename(j)
         photo = folder / (code + "-photo.jpg")
         web = folder / (code + ".jpg")
         qr = folder / (code + "-QR.png")
@@ -256,11 +292,6 @@ class Station:
             if not o["test"]:
                 verify(web, j["url"], o["site"])
             page = imaging.sheet(j["url"], o["size"], code)
-            thumb = Image.open(photo)
-            thumb.thumbnail((page.width // 5, page.height // 9))
-            page.paste(
-                thumb, ((page.width - thumb.width) // 2, int(page.height * 0.025))
-            )
             page.save(qr, dpi=(300, 300))
             j["qr_hash"] = hashlib.sha256(qr.read_bytes()).hexdigest()
             self.save(j, "QR")
@@ -287,7 +318,9 @@ class Station:
                         corrected = calibration.correct(
                             Image.open(path).convert("RGB"), profile
                         )
-                        path = path.with_name(j["id"] + "-print.png")
+                        path = path.with_name(
+                            basename(j) + "-" + j["id"][:8] + "-print.png"
+                        )
                         corrected.save(path, dpi=(300, 300))
                 else:
                     name = j["printer"]

@@ -23,5 +23,12 @@ args = [
     "--exclude-module=tkinter",
 ]
 if sys.platform == "linux":
+    from pathlib import Path
+
+    import gphoto2
+
     args += ["--collect-all=gphoto2"]
+    for directory in ("camlibs", "iolibs"):
+        location = Path(gphoto2.__file__).parent / "libgphoto2" / directory
+        args.append(f"--add-binary={location}/*.so:gphoto2/libgphoto2/{directory}")
 run(args + ["app.py"])

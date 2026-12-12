@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 import imaging
 import printers
 from calibration_ui import Match, build_pair
-from station import atomic, upload, verify
+from station import atomic, prefix, upload, verify
 
 
 def check_site(url, user, password):
@@ -105,6 +105,22 @@ class Setup(QDialog):
             "Station and WordPress",
             "Check archive space and authenticate. Use an approved test subject. The delivery test creates one public WordPress image.",
         )
+        self.shoot = QLineEdit(h.preset.get("shoot", ""))
+        self.shoot.setPlaceholderText("Shoot name")
+        self.prefix = QLineEdit(h.preset.get("prefix", ""))
+        self.prefix.setPlaceholderText("Public filename prefix")
+        self.example = label("")
+        row(p, self.shoot, self.prefix)
+        p.addWidget(self.example)
+        self.shoot.textEdited.connect(lambda text: self.prefix.setText(prefix(text)))
+        self.prefix.textChanged.connect(
+            lambda value: self.example.setText(
+                "Next file • " + h.station.next_name(value) + ".jpg"
+                if prefix(value)
+                else "Choose a public filename prefix"
+            )
+        )
+        self.prefix.textChanged.emit(self.prefix.text())
         self.site = QLineEdit(h.site.text())
         self.user = QLineEdit(h.user.text())
         self.password = QLineEdit(h.password.text())
@@ -217,8 +233,14 @@ class Setup(QDialog):
             super().reject()
 
     def login(self):
+        if not self.shoot.text().strip() or not prefix(self.prefix.text()):
+            self.message.setText("Enter a shoot name and public filename prefix.")
+            return
+        self.filename = prefix(self.prefix.text()) + "-test-" + self.code[:8]
         self.o = dict(
             self.h.preset,
+            shoot=self.shoot.text().strip(),
+            prefix=prefix(self.prefix.text()),
             site=self.site.text().strip().rstrip("/"),
             user=self.user.text(),
             size=self.size.currentText(),
@@ -256,7 +278,7 @@ class Setup(QDialog):
                 else None
             )
             shot = imaging.render(imaging.crop(raw, self.o, web=True), self.o, graphic)
-            self.path = self.folder / (self.code + ".jpg")
+            self.path = self.folder / (self.filename + ".jpg")
             shot.save(self.path, quality=92, subsampling=0)
             shot.thumbnail((1280, 1280))
             return shot
@@ -337,7 +359,7 @@ class Setup(QDialog):
                 self,
                 "Public test",
                 "Publish "
-                + self.code
+                + self.filename
                 + ".jpg to "
                 + self.o["site"]
                 + " and print one QR on "
@@ -367,8 +389,8 @@ class Setup(QDialog):
                 state = dict(media=media, url=url)
                 atomic(record, json.dumps(state).encode())
             verify(self.path, state["url"], self.o["site"])
-            qr = self.folder / (self.code + "-QR.png")
-            imaging.sheet(state["url"], self.o["size"], self.code).save(
+            qr = self.folder / (self.filename + "-QR.png")
+            imaging.sheet(state["url"], self.o["size"], self.filename).save(
                 qr, dpi=(300, 300)
             )
             state["printing"] = True
@@ -412,7 +434,7 @@ class Setup(QDialog):
             h.pool.addItems(self.names)
             h.pool.selectAll()
             h.output.setCurrentIndex(1)
-            h.preset["size"] = self.o["size"]
+            h.preset.update({k: self.o[k] for k in ("size", "shoot", "prefix")})
             h.opts["size"] = self.o["size"]
             h.configure()
             atomic(

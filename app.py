@@ -37,7 +37,7 @@ import imaging
 import portrait
 import printers
 from camera import Camera
-from station import Station, atomic
+from station import Station, atomic, basename
 
 BASE = Path(__file__).resolve().parent
 DEFAULT = {
@@ -506,8 +506,7 @@ class Window(QMainWindow):
             item = QListWidgetItem(
                 "   •   ".join(
                     [
-                        j.get("capture", j["id"])[:8].upper()
-                        + ("  ↻" if "capture" in j else ""),
+                        basename(j) + ("  ↻" if "capture" in j else ""),
                         o["size"],
                         "Test" if o["test"] else "Live",
                         j["stage"],
@@ -573,7 +572,7 @@ class Window(QMainWindow):
         self.send.setEnabled(False)
         self.skip.setEnabled(True)
         self.copies.setValue(1)
-        self.title.setText("Review  /  " + j["id"][:8].upper())
+        self.title.setText("Review  /  " + basename(j) + ".jpg")
         self.view.photo = None
         self.view.setText("Loading…")
         self.opts = {**DEFAULT, **j["options"]}
@@ -639,6 +638,7 @@ class Window(QMainWindow):
             self.send.setEnabled(True)
 
     def sync(self):
+        self.size.setEnabled(self.preset["test"])
         self.size.blockSignals(True)
         self.size.setCurrentText(self.opts["size"])
         self.size.blockSignals(False)
@@ -910,7 +910,8 @@ class Window(QMainWindow):
                         else "Waiting • " + j["stage"]
                     )
                     + "\n"
-                    + code.upper()
+                    + basename(j)
+                    + ".jpg"
                     + ("    Reprint" if "capture" in j else "")
                 )
                 if search.text().lower() not in text.lower():
@@ -965,6 +966,8 @@ class Window(QMainWindow):
                 "Enter HTTPS site, user, application password and select printers."
             )
             return
+        if not values["test"]:
+            values["size"] = self.opts["size"]
         self.preset.update(values)
         self.opts.update(values)
         if self.opts.get("demo"):
@@ -983,6 +986,11 @@ class Window(QMainWindow):
         if not self.current or not self.raw or not self.send.isEnabled():
             return
         j = self.current
+        if not self.opts["test"] and self.opts["size"] != self.preset["size"]:
+            self.note.setText(
+                "Load the correct stock in Shoot setup before approving this capture."
+            )
+            return
         self.opts["profiles"] = json.loads(json.dumps(self.profiles))
         j.update(options=self.opts.copy(), copies=self.copies.value())
         self.station.save(j, "Render")
@@ -1025,6 +1033,9 @@ class Window(QMainWindow):
             return
         if j["stage"] == "Held":
             self.station.save(j, j.pop("resume"))
+        if not j["options"]["test"] and j["options"]["size"] != self.preset["size"]:
+            self.note.setText("Held for matching paper • " + j["options"]["size"])
+            return
         if not j["options"]["test"] and self.preset["test"]:
             self.note.setText("Apply Live output before resuming live jobs")
             return
@@ -1066,10 +1077,18 @@ class Window(QMainWindow):
                 "Apply live Output settings before reprinting this event.",
             )
             return
-        code = j.get("capture", j["id"])
+        if not j["options"]["test"] and j["options"]["size"] != self.preset["size"]:
+            QMessageBox.warning(
+                self,
+                "Different paper size",
+                "Run Shoot setup for "
+                + j["options"]["size"]
+                + " before reprinting this photo.",
+            )
+            return
         n, ok = QInputDialog.getInt(
             self,
-            "Reprint • " + code[:8],
+            "Reprint • " + basename(j) + ".jpg",
             ("Test proof" if j["options"]["test"] else "Print now")
             + " • "
             + j["options"]["size"]
@@ -1123,7 +1142,7 @@ class Window(QMainWindow):
                 return
             code = j.get("capture", j["id"])
             info.setText(
-                f"Capture {code}   •   Job {j['id']}\nPhoto spool {j.get('Photo', '–')}   •   QR spool {j.get('QR', '–')}   •   {j.get('url', 'Awaiting delivery')}"
+                f"{basename(j)}.jpg   •   Capture {code}   •   Job {j['id']}\nPhoto spool {j.get('Photo', '–')}   •   QR spool {j.get('QR', '–')}   •   {j.get('url', 'Awaiting delivery')}"
             )
             repeat.setEnabled(j["stage"] == "Done")
 
@@ -1151,7 +1170,7 @@ class Window(QMainWindow):
                 )
                 text = "   •   ".join(
                     (
-                        code[:12].upper(),
+                        basename(j) + ".jpg",
                         when,
                         "Reprint" if "capture" in j else "Original",
                         "TEST" if j["options"]["test"] else "LIVE",
@@ -1291,6 +1310,12 @@ def main():
             window = Window(folder)
             window.show()
             app.processEvents()
+            if sys.platform == "linux":
+                import gphoto2 as gp
+
+                abilities = gp.CameraAbilitiesList()
+                abilities.load()
+                assert any("Sony" in entry.model for entry in abilities)
             assert portrait.check(Image.new("RGB", (512, 512)))[0] == 0
             window.demo()
             deadline = time.monotonic() + 30
