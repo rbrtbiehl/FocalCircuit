@@ -17,7 +17,11 @@ def package(version="0.6.1-beta.2", extra=None):
         z.writestr(r.folder + "/FocalCircuit.exe", b"synthetic")
         z.writestr(r.folder + "/_internal/GUIDE.md", b"help")
         if extra:
-            z.writestr(r.folder + "/" + extra, b"unexpected")
+            # ZipInfo normally rewrites backslashes when generating a ZIP on
+            # Windows. Keep the exact raw name we want to exercise on read.
+            info = zipfile.ZipInfo()
+            info.filename = r.folder + "/" + extra
+            z.writestr(info, b"unexpected")
     data = archive.getvalue()
     return updates.Release(version, hashlib.sha256(data).hexdigest(), len(data)), data
 
@@ -122,6 +126,7 @@ class UpdateTests(unittest.TestCase):
         ):
             r, data = package(extra=extra)
             with (
+                self.subTest(extra=extra),
                 tempfile.TemporaryDirectory() as temp,
                 patch("updates.requests.get", return_value=reply(data)),
                 self.assertRaises(ValueError),

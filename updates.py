@@ -151,6 +151,8 @@ def unpack(archive, release, stage, cancelled):
             if cancelled.is_set():
                 raise InterruptedError("Update cancelled.")
             name = info.filename
+            if info.orig_filename != name:
+                raise ValueError("Windows normalized an unexpected archive name.")
             parts = name.split("/")
             if name in ("GUIDE.md", "PREINSTALL.md", "QUALIFICATION.md", "TESTER.md"):
                 continue
