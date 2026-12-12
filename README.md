@@ -2,13 +2,25 @@
 
 Windows and Linux desktop photo station · tester build 0.1.0-alpha.1
 
+**[Download for Windows x64 (.zip)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.1.0-alpha.1/FocalCircuit-Windows-x64.zip)** · [Linux x64 (.tar.gz)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.1.0-alpha.1/FocalCircuit-Linux-x64.tar.gz) · [Release files and checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.1.0-alpha.1)
+
+Sign in to GitHub with access to this private project. If you use the release page, expand **Assets**. The green **Code → Download ZIP** button downloads source code only.
+
+### Start on Windows
+
+1. Download **FocalCircuit-Windows-x64.zip** above. This portable test build is unsigned. See the [Windows preflight and checksum guide](PREINSTALL.md) for verification.
+2. Right-click the ZIP in Downloads, select **Extract All…** and open the extracted folder.
+3. Open **FocalCircuit** and double-click **FocalCircuit.exe**. Keep the adjacent `_internal` folder alongside the app. No installer or Python setup is required.
+4. In **TEST • Files only**, click **New test shot**, then **Create test proofs**. Look for **Done** in **Print queue**. This first test uses no paper or WordPress account.
+5. For a USB test, leave Sony Imaging Edge Remote running. Choose **Sony USB folder** in FocalCircuit, select Remote’s JPEG destination, then press the camera shutter. Look for the new image in the preview.
+
 [Complete offline operator guide](GUIDE.md) · [Hardware qualification](QUALIFICATION.md) · Press F1 for help.
 
 **Test mode is the startup default.** No physical camera, borderless printer pair, real WordPress site or paid AI endpoint has been qualified yet. See [qualification record](QUALIFICATION.md). The [original development proposal](SOP.md) is historical. This guide describes current behavior.
 
 ## Run a test
 
-Download the matching portable artifact from a successful **Station qualification** GitHub Actions run. Extract the entire folder. Start FocalCircuit.exe on Windows. On Linux, unpack the enclosed tar.gz before launching. If needed, restore executable permission with `chmod +x FocalCircuit` and run `./FocalCircuit`. Keep the adjacent _internal folder intact.
+On Linux, extract the release tar.gz and open the FocalCircuit directory. If needed, restore executable permission with `chmod +x FocalCircuit` and run `./FocalCircuit`. Keep the adjacent `_internal` folder intact.
 
 1. Click **New test shot** or **Import JPEG**. Review the full bleed crop. Drag a local transparent PNG on the photo and adjust its width and opacity. Hold **Hold for original** to compare.
 2. Choose a copy count. **Create test proofs** writes files under Pictures/FocalCircuit. Proof QR codes point to local files and will not open on guest phones.
