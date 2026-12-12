@@ -97,6 +97,7 @@ class Station:
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
+        self.paused = False
         self.dispatch = threading.Lock()
         self.db = sqlite3.connect(self.root / "jobs.sqlite", check_same_thread=False)
         self.db.execute("pragma journal_mode=WAL")
@@ -273,6 +274,10 @@ class Station:
         driver = driver or printers.backend(o["test"])
         if j["stage"] == kind:
             with self.dispatch:
+                if self.paused:
+                    j["resume"] = kind
+                    self.save(j, "Held")
+                    raise RuntimeError("Output paused")
                 counts = driver.counts(o["pool"], o["size"])
                 if kind == "Photo":
                     name = printers.choose(counts, self.last)

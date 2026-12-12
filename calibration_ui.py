@@ -27,14 +27,14 @@ def build_pair(folder, shot, names, size, driver, profile=None):
 
 
 class Match(QDialog):
-    def __init__(self, host):
+    def __init__(self, host, live=False):
         from app import View, button, combo, label, row
 
         super().__init__(host)
         self.host = host
         self.setWindowTitle("FocalCircuit   /   Match printers")
         self.resize(980, 720)
-        self.test = host.output.currentIndex() == 0
+        self.test = not live and host.output.currentIndex() == 0
         names = (
             ["PIXMA A", "PIXMA B"]
             if self.test

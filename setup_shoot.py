@@ -1,0 +1,435 @@
+"""Operator-driven setup with explicit live test actions."""
+
+import io
+import json
+import shutil
+import time
+import uuid
+from urllib.parse import urlsplit
+
+import requests
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QCheckBox,
+    QDialog,
+    QLineEdit,
+    QListWidget,
+    QMessageBox,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+import imaging
+import printers
+from calibration_ui import Match, build_pair
+from station import atomic, upload, verify
+
+
+def check_site(url, user, password):
+    loc = urlsplit(url)
+    if (
+        loc.scheme != "https"
+        or not loc.hostname
+        or loc.username is not None
+        or loc.query
+        or loc.fragment
+        or not user
+        or not password
+    ):
+        raise ValueError("Use an HTTPS site root and a dedicated uploader account.")
+    response = requests.get(
+        url.rstrip("/") + "/wp-json/wp/v2/users/me",
+        auth=(user, password),
+        timeout=(5, 10),
+        allow_redirects=False,
+    )
+    if response.status_code != 200 or not response.json().get("id"):
+        raise ValueError("WordPress did not authenticate the station account.")
+
+
+def disk(root):
+    free = shutil.disk_usage(root).free / 2**30
+    if free < 1:
+        raise RuntimeError("Less than 1 GiB available. Free archive space.")
+    return f"{free:.1f} GiB free"
+
+
+def verify_ready(root, camera, names, size):
+    space = disk(root)
+    if not camera:
+        raise RuntimeError("Reconnect and retest the camera.")
+    available = printers.backend(False).counts(names, size)
+    if len(available) != 2:
+        raise RuntimeError("Check both paper sizes, borderless settings and queues.")
+    return space
+
+
+class Setup(QDialog):
+    def __init__(self, h):
+        from app import View, button, combo, label, row
+
+        super().__init__(h)
+        self.h = h
+        self.busy = False
+        self.armed = False
+        self.code = uuid.uuid4().hex
+        self.folder = h.root / self.code
+        self.folder.mkdir()
+        self.setWindowTitle("FocalCircuit   /   Shoot setup")
+        self.resize(810, 635)
+        box = QVBoxLayout(self)
+        self.title = label("", "heading")
+        box.addWidget(self.title)
+        self.pages = QStackedWidget()
+        box.addWidget(self.pages, 1)
+        self.message = label(
+            "Checks are live. No prints or uploads until explicitly selected."
+        )
+        self.message.setWordWrap(True)
+        box.addWidget(self.message)
+        self.titles = []
+
+        def page(title, guide):
+            self.titles.append(title)
+            w = QWidget()
+            self.pages.addWidget(w)
+            layout = QVBoxLayout(w)
+            info = label(guide)
+            info.setWordWrap(True)
+            layout.addWidget(info)
+            return layout
+
+        p = page(
+            "Station and WordPress",
+            "Check archive space and authenticate. Use an approved test subject. The delivery test creates one public WordPress image.",
+        )
+        self.site = QLineEdit(h.site.text())
+        self.user = QLineEdit(h.user.text())
+        self.password = QLineEdit(h.password.text())
+        self.password.setEchoMode(QLineEdit.Password)
+        for text, field in [
+            ("HTTPS WordPress root", self.site),
+            ("Uploader username", self.user),
+            ("Application password • session only", self.password),
+        ]:
+            p.addWidget(label(text))
+            p.addWidget(field)
+        self.size = combo(list(imaging.SIZES))
+        self.size.setCurrentText(h.preset["size"])
+        row(p, label("Borderless stock"), self.size)
+        p.addStretch()
+        p.addWidget(button("Check station and sign in", self.login, True))
+        p = page(
+            "Connect and test the shutter",
+            "Linux can use direct USB. For Sony Remote choose a dedicated, empty JPEG folder. Arm capture and take one new photo. Use the physical release to test tethering.",
+        )
+        self.cam = label(h.camera.text())
+        h.cam.status.connect(self.cam.setText)
+        p.addWidget(self.cam)
+        row(
+            p,
+            button("USB", h.usb),
+            button("Watch folder", h.watch),
+            button("Disconnect", h.cam.stop.set),
+            button("Arm capture", self.arm),
+            button("USB shutter", self.shutter),
+        )
+        self.view = View()
+        p.addWidget(self.view, 1)
+        self.approve = button(
+            "Approve this test photo",
+            lambda: self.advance("Inspect paper and quality settings."),
+            True,
+        )
+        self.approve.setEnabled(False)
+        p.addWidget(self.approve)
+        p = page(
+            "Choose two printers",
+            "Select exactly two physical queues loaded with matching photo stock. Each receives one test image with color patches. Check actual edge coverage.",
+        )
+        self.queues = QListWidget()
+        self.queues.setSelectionMode(QAbstractItemView.MultiSelection)
+        p.addWidget(self.queues)
+        row(
+            p,
+            button("Discover printers", self.discover),
+            button("Print one target on each", self.targets, True),
+        )
+        p = page(
+            "Inspect and match",
+            "Confirm both physical sheets arrived. Compare them side by side. Use the matching tool to photograph and measure the targets or approve the uncorrected pair.",
+        )
+        self.assignment = label("")
+        p.addWidget(self.assignment)
+        p.addWidget(button("Open color matching", self.match))
+        self.paper = QCheckBox(
+            "Both sheets are borderless and the color match is acceptable"
+        )
+        p.addWidget(self.paper)
+        p.addStretch()
+        p.addWidget(
+            button("Upload this public test image and print one QR", self.publish, True)
+        )
+        p = page(
+            "Scan the printed QR",
+            "Scan the actual printed sheet with a signed-out phone. Verify the image and filename. This test upload remains on WordPress until removed.",
+        )
+        self.url = label("")
+        self.url.setWordWrap(True)
+        self.url.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        p.addWidget(self.url)
+        self.preview = View()
+        p.addWidget(self.preview, 1)
+        self.scanned = QCheckBox("I scanned the print and the correct photo opened")
+        p.addWidget(self.scanned)
+        p.addWidget(button("Run final checks and start shoot", self.finish, True))
+        self.advance(self.message.text(), 0)
+
+    def advance(self, note, index=None):
+        index = self.pages.currentIndex() + 1 if index is None else index
+        self.pages.setCurrentIndex(index)
+        self.message.setText(note)
+        self.title.setText(f"{index + 1} / 5     {self.titles[index]}")
+
+    def task(self, fn, done):
+        if self.busy:
+            return
+        self.busy = True
+        self.pages.setEnabled(False)
+        self.message.setText("Checking…")
+
+        def complete(value):
+            self.busy = False
+            self.pages.setEnabled(True)
+            done(value)
+
+        def failed(ex):
+            self.busy = False
+            self.pages.setEnabled(True)
+            self.message.setText("Check setup • " + str(ex)[:180])
+
+        self.h.run(fn, complete, failed)
+
+    def reject(self):
+        if not self.busy:
+            super().reject()
+
+    def login(self):
+        self.o = dict(
+            self.h.preset,
+            site=self.site.text().strip().rstrip("/"),
+            user=self.user.text(),
+            size=self.size.currentText(),
+            test=False,
+        )
+        self.pw = self.password.text()
+
+        def test():
+            space = disk(self.h.root)
+            check_site(self.o["site"], self.o["user"], self.pw)
+            return space + " • WordPress authenticated"
+
+        self.task(test, self.advance)
+
+    def arm(self):
+        self.armed = True
+        self.approve.setEnabled(False)
+        self.message.setText("Waiting for the next tethered JPEG…")
+
+    def shutter(self):
+        self.arm()
+        self.h.cam.commands.put("capture")
+
+    def receive(self, data):
+        self.armed = False
+
+        def render():
+            from PIL import Image
+
+            raw = imaging.load(io.BytesIO(data))
+            atomic(self.folder / "original.jpg", data)
+            graphic = (
+                Image.open(self.h.root / self.o["overlay"]).convert("RGBA")
+                if self.o["overlay"]
+                else None
+            )
+            shot = imaging.render(imaging.crop(raw, self.o, web=True), self.o, graphic)
+            self.path = self.folder / (self.code + ".jpg")
+            shot.save(self.path, quality=92, subsampling=0)
+            shot.thumbnail((1280, 1280))
+            return shot
+
+        def ready(im):
+            self.shot = im
+            self.view.display(im)
+            self.approve.setEnabled(True)
+            self.message.setText(
+                "Test capture " + self.code[:8] + " • inspect crop and focus"
+            )
+
+        self.task(render, ready)
+
+    def discover(self):
+        def fill(names):
+            self.queues.clear()
+            self.queues.addItems(names)
+            self.message.setText("Select two different printers.")
+
+        self.task(printers.names, fill)
+
+    def targets(self):
+        self.names = [i.text() for i in self.queues.selectedItems()]
+        if len(self.names) != 2:
+            self.message.setText("Choose exactly two printers.")
+            return
+        if (
+            QMessageBox.question(
+                self,
+                "Two test sheets",
+                "Print one "
+                + self.o["size"]
+                + " target each on "
+                + " and ".join(self.names)
+                + "?",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            != QMessageBox.Yes
+        ):
+            return
+        self.o["pool"] = self.names
+        self.assignment.setText("A • " + self.names[0] + "     B • " + self.names[1])
+        self.task(
+            lambda: build_pair(
+                self.folder / uuid.uuid4().hex,
+                self.shot,
+                self.names,
+                self.o["size"],
+                printers.backend(False),
+            ),
+            lambda _: self.advance(
+                "Both jobs submitted. Check physical sheets before continuing."
+            ),
+        )
+
+    def match(self):
+        dialog = Match(self.h, live=True)
+        dialog.test = False
+        dialog.shot = self.shot
+        for i, c in enumerate((dialog.a, dialog.b)):
+            c.clear()
+            c.addItems(self.names)
+            c.setCurrentIndex(i)
+            c.setEnabled(False)
+        dialog.size.setCurrentText(self.o["size"])
+        dialog.size.setEnabled(False)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def publish(self):
+        if not self.paper.isChecked():
+            self.message.setText("Inspect and approve both sheets first.")
+            return
+        if (
+            QMessageBox.question(
+                self,
+                "Public test",
+                "Publish "
+                + self.code
+                + ".jpg to "
+                + self.o["site"]
+                + " and print one QR on "
+                + self.names[0]
+                + "?",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            != QMessageBox.Yes
+        ):
+            return
+
+        def deliver():
+            driver = printers.backend(False)
+            if self.names[0] not in driver.counts(self.names, self.o["size"]):
+                raise ValueError("Printer A unavailable")
+            record = self.folder / "delivery.json"
+            if record.exists():
+                state = json.loads(record.read_text())
+                if "url" not in state or state.get("printing"):
+                    raise RuntimeError(
+                        "Uncertain result. Check WordPress and printer before starting a new test."
+                    )
+            else:
+                atomic(record, b"{}")
+                media, url = upload(self.path, self.o, self.pw)
+                state = dict(media=media, url=url)
+                atomic(record, json.dumps(state).encode())
+            verify(self.path, state["url"], self.o["site"])
+            qr = self.folder / (self.code + "-QR.png")
+            imaging.sheet(state["url"], self.o["size"], self.code).save(
+                qr, dpi=(300, 300)
+            )
+            state["printing"] = True
+            atomic(record, json.dumps(state).encode())
+            state["spool"] = driver.submit(self.names[0], qr, 1)
+            atomic(record, json.dumps(state).encode())
+            return state["url"]
+
+        def ready(url):
+            self.url.setText(url)
+            self.preview.display(self.shot)
+            self.advance("Verified file bytes, capture ID and WordPress domain.")
+
+        self.task(deliver, ready)
+
+    def finish(self):
+        if not self.scanned.isChecked():
+            self.message.setText("Scan and confirm the printed QR first.")
+            return
+        h = self.h
+
+        def test():
+            check_site(self.o["site"], self.o["user"], self.pw)
+            verify(
+                self.path,
+                json.loads((self.folder / "delivery.json").read_text())["url"],
+                self.o["site"],
+            )
+            return verify_ready(
+                h.root,
+                h.cam.thread and h.cam.thread.is_alive() and not h.cam.stop.is_set(),
+                self.names,
+                self.o["size"],
+            )
+
+        def ready(space):
+            h.site.setText(self.o["site"])
+            h.user.setText(self.o["user"])
+            h.password.setText(self.pw)
+            h.pool.clear()
+            h.pool.addItems(self.names)
+            h.pool.selectAll()
+            h.output.setCurrentIndex(1)
+            h.preset["size"] = self.o["size"]
+            h.opts["size"] = self.o["size"]
+            h.configure()
+            atomic(
+                self.folder / "ready.json",
+                json.dumps(
+                    dict(
+                        site=self.o["site"],
+                        printers=self.names,
+                        size=self.o["size"],
+                        verified=time.time(),
+                    )
+                ).encode(),
+            )
+            h.ready.setText("Ready for shoot • " + self.o["size"])
+            h.note.setText(
+                space + " • Phone scan confirmed • Both printer tests approved"
+            )
+            self.accept()
+
+        self.task(test, ready)

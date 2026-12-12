@@ -37,3 +37,9 @@ python build.py
 ```
 
 The model downloader verifies the Google Face Landmarker checksum. The portable build includes that model. Session keys are memory-only. Do not commit captures, secrets, vendor downloads or deployment configuration. Keep distribution internal pending dependency and model license review.
+
+## Before doors open
+
+Use **Shoot setup** with no active reviews. The five pages check disk and WordPress login, connect and arm a fresh camera test, submit targets to two different queues, collect the operator's color and edge-coverage decision, and verify a public test file and printed QR. Check the physical release even when using Sony Remote. Use an empty watch folder. Keep the test image free of sensitive information. Final readiness requires the operator to scan the actual sheet on a phone. The software cannot observe the physical scan or paper exit. Re-run after changing printers or paper.
+
+**Pause output** holds new submissions while captures and reviews continue. Already dispatched system jobs and network calls can finish. Resume output releases held jobs. After a restart, use Resume / reconcile for held jobs. **Pickup** lists uncollected jobs by photo submission time with their thumbnail, printer, capture ID and QR status. Search by the printed ID and mark collected after handing over the complete set. Use the queue for reprints.

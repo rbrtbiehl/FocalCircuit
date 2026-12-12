@@ -1,7 +1,7 @@
 """On-device, transient face quality screening. No identity matching."""
 
-import sys
 import os
+import sys
 
 os.environ.setdefault("MPLBACKEND", "Agg")
 import threading

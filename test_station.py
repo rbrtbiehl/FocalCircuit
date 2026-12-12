@@ -1,5 +1,5 @@
-from pathlib import Path
 import os
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import io
@@ -286,4 +286,85 @@ class Extended(unittest.TestCase):
             )
             with self.assertRaises(ValueError):
                 s.reprint(original, 1)
+            s.db.close()
+
+    def test_wizard(self):
+        from setup_shoot import Setup
+        from PySide6.QtWidgets import QMessageBox
+
+        with tempfile.TemporaryDirectory() as folder:
+            app = QApplication.instance() or QApplication([])
+            h = Window(folder)
+            h.cam.thread = Mock()
+            h.cam.thread.is_alive.return_value = True
+            w = Setup(h)
+            h.wizard = w
+            w.show()
+
+            def wait():
+                deadline = time.monotonic() + 10
+                while w.busy and time.monotonic() < deadline:
+                    app.processEvents()
+                    time.sleep(0.01)
+                self.assertFalse(w.busy, w.message.text())
+
+            d = printers.Proof()
+            with (
+                patch("setup_shoot.check_site"),
+                patch("setup_shoot.printers.backend", return_value=d),
+                patch.object(QMessageBox, "question", return_value=QMessageBox.Yes),
+                patch(
+                    "setup_shoot.upload",
+                    return_value=(23, "https://example.org/" + w.code + ".jpg"),
+                ),
+                patch("setup_shoot.verify"),
+            ):
+                w.site.setText("https://example.org")
+                w.user.setText("operator")
+                w.password.setText("test-only")
+                w.login()
+                wait()
+                w.arm()
+                h.receive(jpeg(), "camera")
+                wait()
+                self.assertTrue(w.approve.isEnabled(), w.message.text())
+                w.approve.click()
+                w.queues.addItems(["PIXMA A", "PIXMA B"])
+                w.queues.selectAll()
+                w.targets()
+                wait()
+                self.assertEqual(len(d.files), 2, w.message.text())
+                w.publish()
+                self.assertFalse(w.busy)
+                w.paper.setChecked(True)
+                w.publish()
+                wait()
+                self.assertEqual(len(d.files), 3, w.message.text())
+                w.finish()
+                self.assertNotIn("Ready for shoot", h.ready.text())
+                w.scanned.setChecked(True)
+                w.finish()
+                wait()
+                self.assertIn("Ready for shoot", h.ready.text(), w.message.text())
+                self.assertEqual(len(h.preset["pool"]), 2)
+                self.assertNotIn("test-only", h.settings.read_text())
+            h.close()
+            h.station.db.close()
+
+    def test_pause(self):
+        with tempfile.TemporaryDirectory() as folder:
+            s = Station(folder)
+            j = s.ingest(jpeg(), DEFAULT)
+            j["copies"] = 1
+            s.save(j, "Render")
+            s.paused = True
+            d = printers.Proof()
+            with self.assertRaises(RuntimeError):
+                s.process(j, driver=d)
+            self.assertEqual(j["stage"], "Held")
+            self.assertFalse(d.files)
+            s.paused = False
+            s.save(j, j.pop("resume"))
+            s.process(j, driver=d)
+            self.assertEqual(len(d.files), 2)
             s.db.close()

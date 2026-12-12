@@ -204,6 +204,18 @@ class Window(QMainWindow):
             button("Shutter", lambda: self.cam.commands.put("capture")),
             button("Import JPEG", self.browse),
         )
+        self.wizard = None
+        self.ready = label("Setup not verified")
+        self.pause = button("Pause output", self.toggle_pause)
+        self.pause.setCheckable(True)
+        self.cam.status.connect(self.camera_change)
+        row(
+            box,
+            button("Shoot setup", self.setup_shoot, True),
+            self.ready,
+            button("Pickup", self.pickup),
+            self.pause,
+        )
         self.controls = QWidget()
         self.camera_row = QHBoxLayout(self.controls)
         self.controls.hide()
@@ -470,6 +482,9 @@ class Window(QMainWindow):
         )
 
     def receive(self, data, source):
+        if self.wizard and self.wizard.armed:
+            self.wizard.receive(data)
+            return
         opts = self.preset.copy()
         self.run(
             lambda: self.station.ingest(data, opts, source or None),
@@ -479,7 +494,7 @@ class Window(QMainWindow):
 
     def arrived(self, j):
         self.refresh()
-        if not self.current:
+        if not self.current and not self.wizard:
             self.next_job()
 
     def refresh(self):
@@ -637,6 +652,8 @@ class Window(QMainWindow):
         self.mode.setText("TEST • Files only" if test else "LIVE • Public upload")
 
     def change(self, key, value):
+        if key == "size" and value != self.preset["size"]:
+            self.ready.setText("Check media • size changed")
         self.opts[key] = value
         if key in ("size", "pan") and self.raw and not self.opts.get("demo"):
             self.screen()
@@ -824,7 +841,114 @@ class Window(QMainWindow):
             ),
         )
 
+    def camera_change(self, text):
+        if text.startswith("Disconnected"):
+            self.ready.setText("Check camera")
+
+    def setup_shoot(self):
+        from setup_shoot import Setup
+
+        if self.current or self.active or self.pause.isChecked():
+            self.note.setText(
+                "Finish current reviews and active jobs, then resume output before setup."
+            )
+            return
+        self.wizard = Setup(self)
+        self.wizard.exec()
+        self.wizard.deleteLater()
+        self.wizard = None
+        self.next_job()
+
+    def toggle_pause(self):
+        paused = self.pause.isChecked()
+        self.pause.setText("Resume output" if paused else "Pause output")
+        self.station.paused = paused
+        self.note.setText(
+            "Paused • Submitted spool jobs may finish. Captures continue."
+            if paused
+            else "Output resumed"
+        )
+        if not paused:
+            for j in reversed(self.station.rows()):
+                if j["stage"] == "Held":
+                    self.station.save(j, j.pop("resume"))
+                    self.launch(j)
+
+    def pickup(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Pickup   /   Match print and QR")
+        dialog.resize(950, 690)
+        box = QVBoxLayout(dialog)
+        search = QLineEdit()
+        search.setPlaceholderText("Search the ID on the QR sheet or filter by printer")
+        box.addWidget(search)
+        jobs = QListWidget()
+        jobs.setIconSize(QSize(160, 108))
+        box.addWidget(jobs, 1)
+
+        def fill():
+            item = jobs.currentItem()
+            current = item.data(Qt.UserRole) if item else None
+            scroll = jobs.verticalScrollBar().value()
+            jobs.clear()
+            for j in sorted(
+                self.station.rows(),
+                key=lambda j: j.get("PhotoSubmitted", 0),
+                reverse=True,
+            ):
+                if "PhotoSubmitted" not in j or j.get("picked"):
+                    continue
+                code = j.get("capture", j["id"])
+                stamp = time.strftime(
+                    "%b %d  %H:%M:%S", time.localtime(j["PhotoSubmitted"] / 1e9)
+                )
+                text = (
+                    f"{stamp}     {j['printer']}     {j['copies']} photos     "
+                    + (
+                        "QR complete"
+                        if j["stage"] == "Done"
+                        else "Waiting • " + j["stage"]
+                    )
+                    + "\n"
+                    + code.upper()
+                    + ("    Reprint" if "capture" in j else "")
+                )
+                if search.text().lower() not in text.lower():
+                    continue
+                item = QListWidgetItem(QIcon(str(self.root / code / "thumb.jpg")), text)
+                item.setData(Qt.UserRole, j["id"])
+                jobs.addItem(item)
+                if current == j["id"]:
+                    jobs.setCurrentItem(item)
+            jobs.verticalScrollBar().setValue(scroll)
+
+        def picked():
+            item = jobs.currentItem()
+            if not item:
+                return
+            j = next(
+                j for j in self.station.rows() if j["id"] == item.data(Qt.UserRole)
+            )
+            if j["stage"] != "Done":
+                QMessageBox.information(
+                    dialog, "Still pending", "Wait for the matching QR first."
+                )
+                return
+            j["picked"] = time.time()
+            self.station.save(j, "Done")
+            fill()
+
+        box.addWidget(button("Mark selected order collected", picked, True))
+        search.textChanged.connect(fill)
+        timer = QTimer(dialog)
+        timer.timeout.connect(fill)
+        timer.start(3000)
+        fill()
+        dialog.exec()
+        dialog.deleteLater()
+
     def configure(self):
+        self.ready.setText("Setup not verified")
         values = dict(
             test=not self.output.currentIndex(),
             site=self.site.text().strip(),
@@ -866,7 +990,12 @@ class Window(QMainWindow):
         self.next_job()
 
     def drain(self):
-        if self.preset["test"] or not self.password.text():
+        if (
+            self.wizard
+            or self.pause.isChecked()
+            or self.preset["test"]
+            or not self.password.text()
+        ):
             return
         for j in reversed(self.station.rows()):
             if (
@@ -887,6 +1016,17 @@ class Window(QMainWindow):
 
     def launch(self, j):
         if j["id"] in self.active:
+            return
+        if self.pause.isChecked():
+            if j["stage"] != "Held":
+                j["resume"] = j["stage"]
+                self.station.save(j, "Held")
+            self.refresh()
+            return
+        if j["stage"] == "Held":
+            self.station.save(j, j.pop("resume"))
+        if not j["options"]["test"] and self.preset["test"]:
+            self.note.setText("Apply Live output before resuming live jobs")
             return
         if (
             not j["options"]["test"]
@@ -1182,4 +1322,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.modules["app"] = sys.modules[__name__]
     sys.exit(main())
