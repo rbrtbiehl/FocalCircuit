@@ -163,7 +163,7 @@ class Setup(QDialog):
         p.addWidget(self.start)
         p = page(
             "Connect and test the shutter",
-            "Linux can use direct USB. For Sony Remote choose a dedicated, empty JPEG folder. Arm capture and take one new photo. Use the physical release to test tethering.",
+            "Choose JPEG Fine. In Sony Remote turn off Display preview in Viewer under Tools → Settings → Preview. Choose Sony USB folder, then press the physical shutter. Linux also supports direct USB.",
         )
         self.cam = label(h.camera.text())
         h.cam.status.connect(self.cam.setText)
@@ -220,6 +220,12 @@ class Setup(QDialog):
         self.queues = QListWidget()
         self.queues.setSelectionMode(QAbstractItemView.MultiSelection)
         p.addWidget(self.queues)
+        row(
+            p,
+            button("System printers", lambda: h.preferences()),
+            button("Printing preferences", lambda: h.preferences(self.queues)),
+            button("Check media and queues", lambda: h.check(self)),
+        )
         row(
             p,
             button("Discover printers", self.discover),

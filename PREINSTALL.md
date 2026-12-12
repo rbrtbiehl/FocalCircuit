@@ -1,6 +1,6 @@
 # Before you run FocalCircuit on Windows
 
-For the [portable alpha 2 trial](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.1.0-alpha.2). Start with the camera. The Windows build watches the folder where Sony Remote saves JPEGs. [Sony's current requirements](https://support.d-imaging.sony.co.jp/app/imagingedge/en/) list Windows 11 on Intel or AMD. A Windows 10 laptop still needs a real transfer test even if FocalCircuit opens.
+For the [portable alpha 3 trial](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.1.0-alpha.3). Start with the camera. The Windows build watches the folder where Sony Remote saves JPEGs. [Sony's current requirements](https://support.d-imaging.sony.co.jp/app/imagingedge/en/) list Windows 11 on Intel or AMD. A Windows 10 laptop still needs a real transfer test even if FocalCircuit opens.
 
 ## 1. Check the laptop without installing anything
 

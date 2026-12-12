@@ -263,7 +263,13 @@ class Station:
             thumb = imaging.load(io.BytesIO(raw), True)
             thumb.thumbnail((144, 100))
             thumb.save(folder / "thumb.jpg")
-            job = dict(id=code, stage="Review", options=options, digest=digest)
+            job = dict(
+                id=code,
+                stage="Review",
+                options=options,
+                digest=digest,
+                received=time.time(),
+            )
             with self.db:
                 key = prefix(options.get("prefix", ""))
                 if key and not options.get("demo"):

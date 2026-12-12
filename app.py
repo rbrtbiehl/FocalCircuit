@@ -7,7 +7,15 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image
-from PySide6.QtCore import QLockFile, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import (
+    QItemSelectionModel,
+    QLockFile,
+    QSize,
+    Qt,
+    QTimer,
+    QUrl,
+    Signal,
+)
 from PySide6.QtGui import (
     QDesktopServices,
     QIcon,
@@ -48,7 +56,8 @@ import imaging
 import portrait
 import printers
 from assistance import TIPS, Context, guide
-from camera import Camera, sony_remote_photo
+from camera import Camera
+from sony_windows import Mirror, send_shortcut
 from station import (
     OUTPUT_LABELS,
     PRINT_ONLY,
@@ -180,9 +189,10 @@ class Window(QMainWindow):
 
     def __init__(self, root):
         super().__init__()
-        self.setWindowTitle("FocalCircuit   /   Event station   •   0.1.0-alpha.2")
+        self.setWindowTitle("FocalCircuit   /   Event station   •   0.1.0-alpha.3")
         self.setWindowIcon(QIcon(str(BASE / "icon.svg")))
-        self.resize(1270, 790)
+        screen = self.screen().availableGeometry()
+        self.resize(min(1270, screen.width() - 24), min(790, screen.height() - 48))
         self.station = Station(root)
         self.root = self.station.root
         self.settings = self.root / "preset.json"
@@ -206,15 +216,21 @@ class Window(QMainWindow):
         self.result.connect(self.finish, Qt.QueuedConnection)
         self.cam = Camera()
         self.cam.image.connect(self.receive)
+        self.cam.warning.connect(self.camera_message)
         self.cam.frame.connect(self.frame)
         self.cam.controls.connect(self.settings_camera)
         main = QWidget()
-        self.setCentralWidget(main)
+        station_scroll = QScrollArea()
+        station_scroll.setWidgetResizable(True)
+        station_scroll.setWidget(main)
+        self.setCentralWidget(station_scroll)
         box = QVBoxLayout(main)
         box.setContentsMargins(20, 16, 20, 14)
         logo = QLabel()
         logo.setPixmap(QIcon(str(BASE / "logo.svg")).pixmap(189, 46))
         self.camera = label("Camera disconnected")
+        self.camera.setMaximumWidth(215)
+        self.camera.setWordWrap(True)
         self.cam.status.connect(self.camera.setText)
         self.trigger = button("Shutter", self.release, True)
         self.trigger.setMinimumWidth(140)
@@ -225,6 +241,11 @@ class Window(QMainWindow):
         self.set_key(self.preset.get("hotkey", "F8"), False)
         self.live = button("Live view", self.toggle)
         self.live.setCheckable(True)
+        self.remote_view = None
+        if sys.platform == "win32":
+            self.live.setToolTip(
+                "Mirror Sony Imaging Edge Remote. In Remote, Ctrl+L toggles the live feed."
+            )
         row(
             box,
             logo,
@@ -245,6 +266,7 @@ class Window(QMainWindow):
             box,
             button("Shoot setup", self.setup_shoot, True),
             self.ready,
+            button("Printers", self.open_printers),
             button("Pickup", self.pickup),
             self.pause,
             button("Hotkey", self.key_dialog),
@@ -260,8 +282,16 @@ class Window(QMainWindow):
         left = QVBoxLayout()
         body.addLayout(left, 1)
         self.title = label("Capture review", "heading")
+        self.title.setWordWrap(True)
         self.mode = label("TEST • Files only")
-        row(left, self.title, self.mode, button("Open files", self.open_folder))
+        self.photo_list = button("Photos", self.queue_manager)
+        row(
+            left,
+            self.title,
+            self.mode,
+            self.photo_list,
+            button("Open files", self.open_folder),
+        )
         self.view = View()
         self.view.drag.connect(self.drag)
         left.addWidget(self.view, 1)
@@ -438,9 +468,17 @@ class Window(QMainWindow):
         )
         setup.addWidget(label("Select matching borderless queues"))
         self.pool = QListWidget()
+        self.pool.setMinimumHeight(108)
         self.pool.setSelectionMode(QAbstractItemView.MultiSelection)
         setup.addWidget(self.pool)
-        setup.addWidget(button("Discover printers", self.discover))
+        row(
+            setup,
+            button("Discover printers", self.discover),
+            button("System printers", lambda: self.preferences()),
+        )
+        setup.addWidget(
+            button("Printing preferences", lambda: self.preferences(self.pool))
+        )
         setup.addWidget(button("Check media and queues", self.check))
         setup.addWidget(button("Apply output settings", self.configure))
         setup.addWidget(button("Match printers…", self.match))
@@ -549,17 +587,25 @@ class Window(QMainWindow):
             return
         self.release()
 
+    def camera_message(self, text):
+        self.note.setText(text)
+        if self.wizard:
+            self.wizard.message.setText(text)
+        if self.remote_view:
+            self.remote_message.setText(text)
+
     def release(self):
         if self.trigger_pending:
             return
 
-        def message(text):
-            self.note.setText(text)
-            if self.wizard:
-                self.wizard.message.setText(text)
+        message = self.camera_message
 
         if not self.cam.connected or self.cam.stop.is_set():
-            message("Connect a USB camera first. Press F1 for setup help.")
+            message(
+                "Choose Sony USB folder and select Remote’s JPEG destination first."
+                if sys.platform == "win32"
+                else "Connect a USB camera first. Press F1 for setup help."
+            )
             return
         if self.cam.folder and sys.platform != "win32":
             message("Use the camera shutter or switch to direct USB control.")
@@ -569,7 +615,7 @@ class Window(QMainWindow):
         self.trigger.setEnabled(False)
 
         def timeout(
-            reason="No JPEG received. Inspect camera and folder before retrying.",
+            reason="No JPEG received. Check JPEG Fine, focus and the save folder. Try 1 in Sony Remote or use the camera shutter.",
         ):
             if token is self.trigger_pending:
                 self.trigger_pending = None
@@ -579,7 +625,12 @@ class Window(QMainWindow):
         QTimer.singleShot(12000, timeout)
         message("Waiting for the camera JPEG…")
         if self.cam.folder:
-            self.run(sony_remote_photo, lambda _: None, lambda e: timeout(str(e)))
+            owner = int((self.remote_view or self.wizard or self).winId())
+            self.run(
+                lambda: send_shortcut("photo", owner),
+                lambda _: None,
+                lambda e: timeout("Sony Remote • " + str(e)[:170]),
+            )
         else:
             self.cam.commands.put("capture")
 
@@ -590,6 +641,11 @@ class Window(QMainWindow):
             self.cam.start()
 
     def watch(self):
+        if self.cam.thread and self.cam.thread.is_alive():
+            self.camera_message(
+                f"Already connected to {self.cam.folder or 'USB'}. Disconnect before changing folders."
+            )
+            return
         path = QFileDialog.getExistingDirectory(
             self, "Select the Sony USB tether output folder • new JPEGs only"
         )
@@ -603,6 +659,11 @@ class Window(QMainWindow):
             )
             return
         self.cam.start(path)
+        self.camera_message(
+            "Waiting for new JPEGs in "
+            + path
+            + " • In Sony Remote, turn off Display preview in Viewer."
+        )
 
     def settings_camera(self, controls):
         while self.camera_row.count():
@@ -616,12 +677,85 @@ class Window(QMainWindow):
         self.controls.setVisible(bool(controls))
 
     def toggle(self):
+        if sys.platform == "win32":
+            self.live.setChecked(False)
+            self.show_remote()
+            return
         if not self.cam.connected or self.cam.folder:
             self.live.setChecked(False)
             self.note.setText(
                 "Live view needs direct USB. Use Sony Remote for Windows live view."
             )
         self.cam.live = self.live.isChecked()
+
+    def show_remote(self):
+        if self.remote_view:
+            self.remote_view.raise_()
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Live view   /   Sony Remote")
+        dialog.resize(910, 635)
+        layout = QVBoxLayout(dialog)
+        viewport = QWidget()
+        viewport.setMinimumSize(360, 240)
+        layout.addWidget(viewport, 1)
+        self.remote_message = label(
+            "Sony Remote mirror • If the feed is hidden, toggle it once. Leave Remote restored."
+        )
+        self.remote_message.setWordWrap(True)
+        layout.addWidget(self.remote_message)
+        owner = int(dialog.winId())
+
+        def toggle_feed():
+            feed.setEnabled(False)
+
+            def finished(message):
+                if self.remote_view is dialog:
+                    self.remote_message.setText(message)
+                    feed.setEnabled(True)
+
+            self.run(
+                lambda: send_shortcut("live", owner),
+                lambda _: finished(
+                    "Check the live image in Remote. Ctrl+L toggles it on or off."
+                ),
+                lambda e: finished(str(e)),
+            )
+
+        feed = button("Toggle Sony feed", toggle_feed)
+        row(
+            layout,
+            feed,
+            button("Shutter", self.release, True),
+            button("Back to review", dialog.close),
+        )
+        try:
+            mirror = Mirror(owner)
+        except Exception as e:
+            self.camera_message(f"Live view • {e} Use Ctrl+L in Sony Remote.")
+            dialog.deleteLater()
+            return
+        self.remote_view = dialog
+        timer = QTimer(dialog)
+
+        def update():
+            try:
+                mirror.update(viewport.geometry().getRect(), dialog.devicePixelRatioF())
+            except Exception as e:
+                dialog.close()
+                self.camera_message(str(e))
+
+        def close():
+            timer.stop()
+            mirror.close()
+            self.remote_view = None
+            dialog.deleteLater()
+
+        dialog.finished.connect(close)
+        timer.timeout.connect(update)
+        dialog.show()
+        timer.start(250)
+        update()
 
     def frame(self, data):
         if not self.current and self.cam.live:
@@ -662,6 +796,8 @@ class Window(QMainWindow):
         )
 
     def receive(self, data, source):
+        if self.remote_view:
+            self.remote_view.close()
         self.lights.last_shot = time.monotonic()
         self.lights.refresh()
         self.trigger_pending = None
@@ -685,7 +821,10 @@ class Window(QMainWindow):
         current = self.jobs.currentItem()
         selected = current.data(Qt.UserRole) if current else ""
         self.jobs.clear()
-        for j in self.station.rows():
+        rows = self.station.rows()
+        pending = sum(j["stage"] == "Review" for j in rows)
+        self.photo_list.setText(f"Photos • {pending} to review")
+        for j in rows:
             o = j["options"]
             item = QListWidgetItem(
                 "   •   ".join(
@@ -737,7 +876,10 @@ class Window(QMainWindow):
     def select(self, item):
         j = self.get_selected()
         if j and j["stage"] == "Review":
-            self.review(j)
+            if not self.current or j["id"] != self.current["id"]:
+                self.review(j)
+        elif j:
+            self.queue_manager(j["id"])
 
     def get_selected(self):
         item = self.jobs.currentItem()
@@ -783,14 +925,14 @@ class Window(QMainWindow):
                 self.quality.setText("Test pattern • portrait check skipped")
                 self.send.setEnabled(True)
             else:
-                self.screen()
+                self.screen_portrait()
             self.adjust()
 
         self.run(
             lambda: imaging.load(self.root / j["id"] / "original.jpg", True), loaded
         )
 
-    def screen(self):
+    def screen_portrait(self):
         token = object()
         self.screening = token
         j = self.current
@@ -868,7 +1010,7 @@ class Window(QMainWindow):
             self.ready.setText("Check media • size changed")
         self.opts[key] = value
         if key in ("size", "pan") and self.raw and not self.opts.get("demo"):
-            self.screen()
+            self.screen_portrait()
         self.revision += 1
         self.draw()
 
@@ -1032,26 +1174,69 @@ class Window(QMainWindow):
             )
             self.note.setText("AI adjustments applied • review before printing")
 
-    def discover(self):
+    def open_printers(self, name=None):
+        self.tabs.setCurrentIndex(2)
+        self.tabs.currentWidget().verticalScrollBar().setValue(0)
+        self.discover(name)
+
+    def preferences(self, queues=None):
+        name = None
+        if queues is not None:
+            if not queues.currentItem():
+                self.camera_message(
+                    "Click a printer in the list to open its preferences."
+                )
+                return
+            name = queues.currentItem().text()
+        try:
+            printers.open_preferences(name)
+            self.camera_message(
+                "Check stock, Standard quality and borderless printing. Save settings, then check media again."
+            )
+        except Exception as e:
+            self.camera_message("Open system printer settings • " + str(e)[:140])
+
+    def discover(self, focus=None):
+        selected = (
+            {i.text() for i in self.pool.selectedItems()}
+            if self.pool.count()
+            else set(self.preset["pool"])
+        )
+        self.note.setText("Checking installed printers…")
+
         def fill(values):
             self.pool.clear()
             self.pool.addItems(values)
             for i in range(self.pool.count()):
                 item = self.pool.item(i)
-                item.setSelected(item.text() in self.preset["pool"])
+                if item.text() == focus:
+                    self.pool.setCurrentItem(item, QItemSelectionModel.NoUpdate)
+                    self.pool.scrollToItem(item)
+                item.setSelected(item.text() in selected)
+            self.note.setText(
+                "Select queues, check media and apply output settings. Choose Print only for real paper without WordPress."
+                if values
+                else "No printers found. Open System printers, install the driver and discover again."
+            )
 
         self.run(printers.names, fill)
 
-    def check(self):
-        pool = [i.text() for i in self.pool.selectedItems()]
-        size = self.size.currentText()
-        self.run(
-            lambda: printers.backend(False).counts(pool, size),
-            lambda counts: self.note.setText(
-                "Eligible queues • "
-                + (str(counts) if counts else "None. Check borderless defaults.")
-            ),
-        )
+    def check(self, wizard=None):
+        queues = wizard.queues if wizard else self.pool
+        pool = [i.text() for i in queues.selectedItems()]
+        size = (wizard.size if wizard else self.size).currentText()
+        if not pool:
+            self.camera_message(
+                "Discover printers and select at least one queue first."
+            )
+            return
+        if wizard:
+            wizard.task(
+                lambda: printers.check_queues(pool, size), wizard.message.setText
+            )
+        else:
+            self.note.setText("Checking selected queues…")
+            self.run(lambda: printers.check_queues(pool, size), self.note.setText)
 
     def camera_change(self, text):
         if text.startswith("Disconnected"):
@@ -1373,141 +1558,12 @@ class Window(QMainWindow):
         dlg.exec()
         dlg.deleteLater()
 
-    def queue_manager(self):
-        dialog = QDialog(self)
-        dialog.setWindowTitle("FocalCircuit   /   Print queue")
-        dialog.resize(980, 620)
-        box = QVBoxLayout(dialog)
-        search = QLineEdit()
-        search.setPlaceholderText("Find capture ID, printer, stage or job ID")
-        status = combo(["All jobs", "In progress", "Completed", "Reprints"])
-        row(box, search, status)
-        jobs = QListWidget()
-        jobs.setIconSize(QSize(100, 75))
-        box.addWidget(jobs)
-        info = label("Select a capture")
-        info.setWordWrap(True)
-        info.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        box.addWidget(info)
+    def queue_manager(self, initial=None):
+        from gallery import Gallery
 
-        def selection():
-            item = jobs.currentItem()
-            if item:
-                return next(
-                    (
-                        j
-                        for j in self.station.rows()
-                        if j["id"] == item.data(Qt.UserRole)
-                    ),
-                    None,
-                )
-
-        def details():
-            j = selection()
-            if not j:
-                return
-            code = j.get("capture", j["id"])
-            local = output_mode(j["options"]) == PRINT_ONLY
-            delivery = (
-                "Print only • no QR"
-                if local
-                else f"QR {j.get('qr_printer', '')} spool {j.get('QR', '–')}   •   {j.get('url', 'Awaiting delivery')}"
-            )
-            info.setText(
-                f"{basename(j)}.jpg   •   Capture {code}   •   Job {j['id']}\nPhoto spool {j.get('Photo', '–')}   •   {delivery}"
-            )
-            repeat.setText("Reprint photos" if local else "Reprint photos + QR")
-            repeat.setToolTip(repeat.text())
-            repeat.setEnabled(j["stage"] == "Done")
-
-        def fill():
-            selected = jobs.currentItem()
-            previous = selected.data(Qt.UserRole) if selected else None
-            scroll = jobs.verticalScrollBar().value()
-            jobs.clear()
-            repeat.setEnabled(False)
-            info.setText("Select a capture")
-            for j in self.station.rows():
-                stage = j["stage"]
-                if not (
-                    True,
-                    stage not in ("Done", "Skipped"),
-                    stage == "Done",
-                    "capture" in j,
-                )[status.currentIndex()]:
-                    continue
-                code = j.get("capture", j["id"])
-                when = (
-                    time.strftime("%H:%M:%S", time.localtime(j["PhotoSubmitted"] / 1e9))
-                    if "PhotoSubmitted" in j
-                    else "Pending"
-                )
-                text = "   •   ".join(
-                    (
-                        basename(j) + ".jpg",
-                        when,
-                        (
-                            j.get("replacement") + " only"
-                            if j.get("replacement")
-                            else "Reprint"
-                            if "capture" in j
-                            else "Original"
-                        ),
-                        ("TEST", "PRINT ONLY", "LIVE")[output_mode(j["options"])],
-                        j["options"]["size"],
-                        str(j.get("copies", "–")) + " copies",
-                        j.get("printer", "Unassigned"),
-                        stage,
-                    )
-                )
-                if search.text().lower() not in (text + code + j["id"]).lower():
-                    continue
-                item = QListWidgetItem(QIcon(str(self.root / code / "thumb.jpg")), text)
-                item.setData(Qt.UserRole, j["id"])
-                jobs.addItem(item)
-                if j["id"] == previous:
-                    jobs.setCurrentItem(item)
-            jobs.verticalScrollBar().setValue(scroll)
-
-        repeat = button(
-            "Reprint photos + QR",
-            lambda: self.reprint(selection()) if selection() else None,
-            True,
-        )
-        row(
-            box,
-            button(
-                "Resume / reconcile",
-                lambda: self.resume(selection()) if selection() else None,
-            ),
-            button(
-                "Open capture",
-                lambda: (
-                    QDesktopServices.openUrl(
-                        QUrl.fromLocalFile(
-                            str(
-                                self.root
-                                / selection().get("capture", selection()["id"])
-                            )
-                        )
-                    )
-                    if selection()
-                    else None
-                ),
-            ),
-            button("Printer recovery", lambda: self.recovery(selection())),
-            repeat,
-        )
-        jobs.currentItemChanged.connect(details)
-        search.textChanged.connect(fill)
-        status.currentIndexChanged.connect(fill)
-        timer = QTimer(dialog)
-        timer.timeout.connect(fill)
-        timer.start(2000)
-        fill()
-        dialog.exec()
-        timer.stop()
-        dialog.deleteLater()
+        dlg = Gallery(self, initial)
+        dlg.exec()
+        dlg.deleteLater()
 
     def resume(self, j=None):
         j = j or self.get_selected()
@@ -1581,6 +1637,8 @@ class Window(QMainWindow):
             self.note.setText("Wait for current output jobs to settle before closing.")
             event.ignore()
             return
+        if self.remote_view:
+            self.remote_view.close()
         self.timer.stop()
         self.lights.tick.stop()
         self.cam.stop.set()

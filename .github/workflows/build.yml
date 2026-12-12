@@ -61,4 +61,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.1.0-alpha.2 FocalCircuit-Linux-x64.tar.gz FocalCircuit-Windows-x64.zip SHA256SUMS --prerelease --target "$GITHUB_SHA" --title "FocalCircuit 0.1.0-alpha.2 • Print without WordPress" --notes-file TESTER.md
+          gh release create v0.1.0-alpha.3 FocalCircuit-Linux-x64.tar.gz FocalCircuit-Windows-x64.zip SHA256SUMS --prerelease --target "$GITHUB_SHA" --title "FocalCircuit 0.1.0-alpha.3 • Sony Remote, printer setup and photo history" --notes-file TESTER.md

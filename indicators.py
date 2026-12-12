@@ -4,7 +4,7 @@ import shutil
 import time
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 import printers
 from setup_shoot import check_site
@@ -28,12 +28,22 @@ class Indicators(QWidget):
 
     def light(self, key, state, text, tip):
         if key not in self.fields:
-            w = QLabel()
-            w.setTextFormat(Qt.PlainText)
+            if key.startswith("queue-"):
+                w = QPushButton()
+                w.setCursor(Qt.PointingHandCursor)
+                w.clicked.connect(
+                    lambda _=False: self.h.open_printers(w.property("queue"))
+                )
+            else:
+                w = QLabel()
+                w.setTextFormat(Qt.PlainText)
             self.fields[key] = w
             self.layout_row.addWidget(w)
         w = self.fields[key]
         w.show()
+        if key.startswith("queue-"):
+            text = text.replace("&", "&&")
+            tip += " Click to configure printers."
         w.setText("●  " + text)
         w.setToolTip(tip)
         color = {
@@ -126,6 +136,7 @@ class Indicators(QWidget):
                         + size
                         + " photo jobs. Verify the physical tray.",
                     )
+                self.fields[key].setProperty("queue", name)
         site, user, password = (
             h.preset.get("site"),
             h.preset.get("user"),

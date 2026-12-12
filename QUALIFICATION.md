@@ -19,7 +19,7 @@ Copy for each tested configuration. Use synthetic or consented images. Record bu
 
 Record actual sheet order, outstanding defects, operator approval and release decision.
 
-## Tester release gate · 0.1.0-alpha.2
+## Tester release gate · 0.1.0-alpha.3
 
 This is an attended engineering trial. Do not run it at a paid event until all relevant rows above pass with actual equipment. Automated coverage includes simulation, fault injection, QR decoding, file checks, a model startup check and UI actions. None of the physical rows above have been signed off.
 
@@ -37,6 +37,11 @@ For each OS, use a consenting test subject and a staging site. Try both 4x6 and 
 For bug reports include OS, version, printer queue, media, camera body and firmware, steps, expected and actual outcome, and the last visible stage. Redact guest images, names, URLs, IDs and credentials.
 
 ### Failure drills
+
+- In Sony Remote disable Viewer previews. Verify the physical shutter, top-row 1 in Remote, and Shutter and F8 in FocalCircuit separately. Expect exactly one JPEG each. Confirm one ARW-only transfer warns and RAW plus JPEG imports once. Check focus after the transfer.
+- Verify a moving Windows mirror, toggle the Sony feed, resize, take one shot, check return to review and disconnect. Test minimized and closed Remote. No shortcut should run against another application.
+- Click both printer lights. Check that both selections remain after refresh. Open each driver's preferences, change paper and check the reported size and margins. Restore the correct stock before testing.
+- Search Photos by name and filter queued, skipped, completed and reprinted jobs. Confirm the selected preview always matches and browsing never prints.
 
 - Save a Test setup with no login, camera or printer. Confirm the name persists after restart.
 - Disconnect the internet. Complete Print only with one printer, then with two. Check that three copies and a two-copy reprint yield five photos, zero QR sheets and no upload entries. Exclude the setup targets from the count. Confirm no local orders upload after returning to Live.

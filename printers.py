@@ -30,6 +30,56 @@ def names():
     return list(cups.Connection().getPrinters())
 
 
+def open_preferences(name=None):
+    """Open the local driver's own settings. Never change media implicitly."""
+    if sys.platform == "win32":
+        import os
+        import subprocess
+
+        if not name:
+            os.startfile("ms-settings:printers")
+            return
+        import win32api
+
+        system = Path(win32api.GetSystemDirectory())
+        subprocess.Popen(
+            [
+                str(system / "rundll32.exe"),
+                "printui.dll,PrintUIEntry",
+                "/e",
+                "/n",
+                name,
+            ],
+            cwd=str(system),
+        )
+    else:
+        from urllib.parse import quote
+
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        if not QDesktopServices.openUrl(
+            QUrl("http://localhost:631/printers/" + quote(name or "", safe=""))
+        ):
+            raise RuntimeError("Open the system printer settings to check your queue.")
+
+
+def check_queues(pool, size):
+    driver = backend(False)
+    available = driver.counts(pool, size)
+    notes = getattr(driver, "issues", {})
+    return "\n".join(
+        name
+        + " • "
+        + (
+            f"Ready for {size} • {available[name]} jobs"
+            if name in available
+            else notes.get(name, f"Check connection and {size} borderless settings.")
+        )
+        for name in pool
+    )
+
+
 def match(size, w, h, tolerance):
     return all(
         abs(a - b) < tolerance for a, b in zip(SIZES[size], sorted((w * 300, h * 300)))
@@ -241,7 +291,13 @@ class Windows:
 
             h = self.w.OpenPrinter(name)
             try:
-                mode = self.w.GetPrinter(h, 2)["pDevMode"]
+                # Level 9 reflects this user's Printing preferences.
+                try:
+                    mode = self.w.GetPrinter(h, 9)["pDevMode"]
+                except (OSError, KeyError, ValueError):
+                    mode = None
+                if mode is None:
+                    mode = self.w.GetPrinter(h, 2)["pDevMode"]
                 if mode is not None:
                     mode.Fields |= (
                         win32con.DM_PRINTQUALITY
@@ -262,10 +318,12 @@ class Windows:
     def counts(self, pool, size):
         self.size = size
         found = {}
+        self.issues = {}
         for name in pool:
             try:
                 h = self.w.OpenPrinter(name)
-            except Exception:
+            except Exception as e:
+                self.issues[name] = "Cannot open printer • " + str(e)[:100]
                 continue
             try:
                 info = self.w.GetPrinter(h, 2)
@@ -273,6 +331,9 @@ class Windows:
                     info["Status"] & ~(0x400 | 0x200 | 0x4000 | 0x8000 | 0x10000)
                     or info["Attributes"] & 0x400
                 ):
+                    self.issues[name] = (
+                        "Check Windows queue, paper, pause or offline status."
+                    )
                     continue
                 dc = self.dc(name)
                 try:
@@ -287,8 +348,18 @@ class Windows:
                         and match(size, pw / x, ph / y, 8)
                     ):
                         found[name] = info["cJobs"]
+                    elif not match(size, pw / x, ph / y, 8):
+                        self.issues[name] = (
+                            f"Driver reports {pw / x:.2f} × {ph / y:.2f} in. Select {size} in Printing preferences."
+                        )
+                    else:
+                        self.issues[name] = (
+                            f"Margins detected. Enable {size} borderless in Printing preferences."
+                        )
                 finally:
                     dc.DeleteDC()
+            except Exception as e:
+                self.issues[name] = "Driver check failed • " + str(e)[:110]
             finally:
                 self.w.ClosePrinter(h)
         return found

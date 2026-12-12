@@ -12,6 +12,7 @@ class Camera(QObject):
     frame = Signal(bytes)
     status = Signal(str)
     controls = Signal(dict)
+    warning = Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -47,21 +48,33 @@ class Camera(QObject):
 
     def watch(self, folder):
         seen = {}
+        raw_pending = {}
+        formats = (".jpg", ".jpeg", ".arw")
         for path in folder.iterdir():
-            if path.suffix.lower() in (".jpg", ".jpeg"):
+            if path.suffix.lower() in formats:
                 stat = path.stat()
                 seen[path] = (stat.st_mtime_ns, stat.st_size)
         stable = {}
         self.connected = True
         self.status.emit("USB folder • " + folder.name)
         while not self.stop.wait(0.5):
-            for path in sorted(folder.iterdir()):
-                if path.suffix.lower() not in (".jpg", ".jpeg"):
+            paths = sorted(folder.iterdir())
+            jpeg_stems = {
+                p.stem.casefold()
+                for p in paths
+                if p.suffix.lower() in (".jpg", ".jpeg")
+            }
+            for path in paths:
+                if path.suffix.lower() not in formats:
                     continue
                 try:
                     st = path.stat()
                     signature = (st.st_mtime_ns, st.st_size)
                     if seen.get(path) == signature:
+                        continue
+                    if path.suffix.lower() == ".arw":
+                        seen[path] = signature
+                        raw_pending[path.stem.casefold()] = time.monotonic()
                         continue
                     if stable.get(path) == signature:
                         raw = path.read_bytes()
@@ -72,6 +85,15 @@ class Camera(QObject):
                     stable[path] = signature
                 except OSError:
                     continue
+
+            for stem, started in list(raw_pending.items()):
+                if stem in jpeg_stems:
+                    del raw_pending[stem]
+                elif time.monotonic() - started >= 2:
+                    del raw_pending[stem]
+                    self.warning.emit(
+                        "ARW without JPEG • Set camera quality to JPEG Fine and send full-size JPEGs to this folder."
+                    )
 
     def usb(self):
         import gphoto2 as gp
@@ -139,53 +161,9 @@ class Camera(QObject):
                     file = cam.file_get(obj.folder, obj.name, gp.GP_FILE_TYPE_NORMAL)
                     raw = bytes(file.get_data_and_size())
                     self.image.emit(raw, "usb:" + hashlib.sha256(raw).hexdigest())
+                elif obj.name.lower().endswith(".arw"):
+                    self.warning.emit(
+                        "ARW skipped • Set camera quality to JPEG Fine for tethered shooting."
+                    )
         finally:
             cam.exit()
-
-
-def sony_remote_photo():
-    """Send Sony's Photo shortcut to one verified Imaging Edge Remote window only."""
-    import ctypes as ct
-    from ctypes import wintypes as wt
-
-    import win32api
-    import win32gui
-    import win32process
-
-    kernel = ct.WinDLL("kernel32", use_last_error=True)
-    matches = []
-
-    def inspect(hwnd, _):
-        if not win32gui.IsWindowVisible(hwnd) or not win32gui.GetWindowText(hwnd):
-            return
-        if win32gui.GetWindow(hwnd, 4):
-            return
-        _, pid = win32process.GetWindowThreadProcessId(hwnd)
-        try:
-            handle = win32api.OpenProcess(0x1000, False, pid)
-        except Exception:
-            return
-        try:
-            length = wt.DWORD(2048)
-            buf = ct.create_unicode_buffer(length.value)
-            if kernel.QueryFullProcessImageNameW(
-                wt.HANDLE(int(handle)), 0, buf, ct.byref(length)
-            ):
-                path = Path(buf.value.lower())
-                if (
-                    path.name == "remote.exe"
-                    and "sony" in path.parts
-                    and "imaging edge" in str(path)
-                ):
-                    matches.append(hwnd)
-        finally:
-            handle.Close()
-
-    win32gui.EnumWindows(inspect, None)
-    if len(matches) != 1:
-        raise ValueError(
-            "Open one Sony Imaging Edge Remote window or use the camera shutter."
-        )
-    target = matches[0]
-    win32gui.PostMessage(target, 0x100, ord("1"), 0x20001)
-    win32gui.PostMessage(target, 0x101, ord("1"), 0xC0020001)
