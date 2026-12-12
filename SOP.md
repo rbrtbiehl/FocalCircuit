@@ -2,7 +2,7 @@
 
 # Sony event photo station
 
-**Development SOP · Draft 1 · Windows and Linux**
+**Development SOP · Draft 1 · Windows**
 
 Build a desktop app that turns one Sony shutter press into a locally archived original, an edited photo on WordPress, the requested number of photo prints and **one separate QR sheet per photo**. The only routine prompt asks for the copy count. AI color advice is optional.
 
@@ -27,11 +27,11 @@ Proposed stack: C++ with Qt 6, CMake and SQLite. Keep device calls, image proces
 | 2 | Sony USB adapter, connect/reconnect, remote shutter and supported ISO, aperture and shutter speed controls | Physical and software triggers each save one original. Disable unsupported controls |
 | 3 | Color presets, overlay editor, print preview and export | Printed reference matches approved crop and overlay |
 | 4 | WordPress upload, link verification and QR rendering | Two captures resolve to their own edited files |
-| 5 | Native printer adapters, scheduling and recovery | Complete the print tests below on both systems |
+| 5 | Native printer adapters, scheduling and recovery | Complete the print tests below on Windows |
 | 6 | Optional AI advice and bounded automatic corrections | Pass privacy, timeout and color tests with AI enabled and disabled |
-| 7 | Windows installer and Linux package for qualified targets | Clean install, reboot and repeat end-to-end tests |
+| 7 | Windows portable package for qualified targets | Clean install, reboot and repeat end-to-end tests |
 
-Create GitHub issues from these milestones. Run simulated tests on Windows and Linux for every pull request. Keep physical device tests as a separate release check. Use synthetic fixtures in CI.
+Create GitHub issues from these milestones. Run simulated tests on Windows for every pull request. Keep physical device tests as a separate release check. Use synthetic fixtures in CI.
 
 ## 3. Configure an event
 
@@ -57,7 +57,7 @@ The operator opens **Event → New**, selects a writable local folder, sets the 
 
 ## 5. Implement AI Color
 
-Under **Settings → AI Color**, provide provider, model, masked API key, Test connection, Remove key, mode, adjustment limits, timeout and event spending cap. Store secrets in Windows Credential Manager or a Linux Secret Service keyring. If secure storage is unavailable, use memory for the session only. Never place keys in event profiles, logs or Git.
+Under **Settings → AI Color**, provide provider, model, masked API key, Test connection, Remove key, mode, adjustment limits, timeout and event spending cap. Store secrets in Windows Credential Manager. If secure storage is unavailable, use memory for the session only. Never place keys in event profiles, logs or Git.
 
 | Mode | Operator experience |
 |---|---|
@@ -88,7 +88,7 @@ Use a dedicated account with minimum upload rights and a revocable [WordPress Ap
 
 ## 7. Schedule and recover print jobs
 
-Read Windows queue counts from [PRINTER_INFO_2.cJobs](https://learn.microsoft.com/en-us/windows/win32/printdocs/printer-info-2). On Linux query CUPS for unfinished jobs per destination and cross-check against [lpstat](https://www.cups.org/doc/man-lpstat.html). Count jobs from all users where permitted. Treat inaccessible counts as unknown.
+Read Windows queue counts from [PRINTER_INFO_2.cJobs](https://learn.microsoft.com/en-us/windows/win32/printdocs/printer-info-2). Count jobs from all users where permitted. Treat inaccessible counts as unknown.
 
 1. Exclude unselected, incompatible, paused, offline, faulted, nonaccepting or unknown queues. If none qualify, hold the job and alert the operator.
 2. Under one scheduling lock refresh counts and add locally reserved submissions still invisible to the spooler. Select the smallest total. Rotate ties. Reserve immediately and remove the reservation once the spooler accounts for it or submission definitively fails.

@@ -1,6 +1,6 @@
 # Station qualification record
 
-Copy for each tested configuration. Use synthetic or consented images. Record build, date, tester, OS and CPU, camera and firmware, SDK version, printer models and drivers, stock, profile, WordPress configuration and AI model. Exclude secrets and live download links.
+Copy for each tested configuration. Use synthetic or consented images. Record build, date, tester, OS and CPU, camera and firmware, Sony Remote version, printer models and drivers, stock, profile, WordPress configuration and AI model. Exclude secrets and live download links.
 
 | Test | Expected result | Actual / evidence |
 |---|---|---|
@@ -19,7 +19,7 @@ Copy for each tested configuration. Use synthetic or consented images. Record bu
 
 Record actual sheet order, outstanding defects, operator approval and release decision.
 
-## Tester release gate · 0.1.0-alpha.6
+## Tester release gate · 0.6.1-beta.1
 
 This is an attended engineering trial. Do not run it at a paid event until all relevant rows above pass with actual equipment. Automated coverage includes simulation, fault injection, QR decoding, file checks, a model startup check and UI actions. None of the physical rows above have been signed off.
 
@@ -32,17 +32,22 @@ This is an attended engineering trial. Do not run it at a paid event until all r
 | Printing | Simulated rotation, separate monochrome QR, pending and ambiguous results, reprints and pause | G1220 and G1230, verify drivers expose true borderless mode, Standard vs Draft speed, one and multiple copies, jam recovery |
 | Delivery | Mocked API, exact domain and bytes, persistent counter, out-of-order completion, offline recovery | Real WordPress credentials, cellular scan, offline interval and later upload, actual pickup process |
 
-For each OS, use a consenting test subject and a staging site. Try both 4x6 and 5x7 in separate sessions. Record ten consecutive physical releases, ten mixed-quantity orders, one interrupted upload, one reprint, pause and resume, and a restart. Count paper output and match every filename. Measure time from shutter to preview, approval to first sheet and last photo to scannable QR. Stop testing if a link exposes the wrong file or if an ambiguous job prints twice.
+On each Windows station, use a consenting test subject and a staging site. Try both 4x6 and 5x7 in separate sessions. Record ten consecutive physical releases, ten mixed-quantity orders, one interrupted upload, one reprint, pause and resume, and a restart. Count paper output and match every filename. Measure time from shutter to preview, approval to first sheet and last photo to scannable QR. Stop testing if a link exposes the wrong file or if an ambiguous job prints twice.
 
 For bug reports include OS, version, printer queue, media, camera body and firmware, steps, expected and actual outcome, and the last visible stage. Redact guest images, names, URLs, IDs and credentials.
 
 ### Failure drills
 
+- Open Setup tips and follow the Windows checklist. Open Camera from both the toolbar and the light. Verify the chosen Remote window matches the JPEG folder. Switch only after all transfers finish. Confirm a stale selection never fires another camera.
+- Check queue name, port and driver in Output. Replace one queue, apply and confirm previously queued work remains assigned. Check that aliases of a numbered USB port cannot be used as two printers.
+- From Updates, check for a newer beta. Verify offline behavior, cancellation, checksum failure, busy-station refusal, a clean restart and a return to the previous folder. Preserve the archive and verify identities after each restart.
+
+
 - On the a7R IV use Single Shooting and JPEG Fine. Verify that the 800 ms software hold focuses and transfers exactly one image each for the setup shutter, F8, main shutter and mirror shutter. Try 1200 ms, restart, and check the saved setting. Check Quick tap with pre-focus. Check that losing Remote focus ends the hold and never retries. Inspect the folder before attempting another exposure.
 
 - In Sony Remote disable Viewer previews. Verify the physical shutter, top-row 1 in Remote, and Shutter and F8 in FocalCircuit separately. Expect exactly one JPEG each. Confirm one ARW-only transfer warns and RAW plus JPEG imports once. Check focus after the transfer.
 - Maximize FocalCircuit, disable both Sony program previews and enable Keep on top. Take three physical shots and one software shot. Confirm no Viewer or Remote window covers review, four distinct files arrive and the Live view checkbox agrees with the main one. Restart and confirm the setting. Try Show Remote, open printer settings, switch back and check that the pin resumes each time. Uncheck it and confirm normal window switching.
-- On Windows check for Alpha 6 in the title. Open Live view before folder setup, then again with Sony USB folder active. Move a hand in front of the lens. Record the frame count and confirm motion visually in Window capture, then try Windows thumbnail. Toggle the Sony feed, resize and check the crop. Minimize and close Remote to test error messages. Restore one Remote window and click Reconnect. Take one shot, check return to JPEG review, then disconnect. No shortcut should run against another application.
+- On Windows check for 0.6.1 • Beta 1 in the title. Open Live view before folder setup, then again with Camera active. Move a hand in front of the lens. Record the frame count and confirm motion visually in Window capture, then try Windows thumbnail. Toggle the Sony feed, resize and check the crop. Minimize and close Remote to test error messages. Restore one Remote window and click Reconnect. Take one shot, check return to JPEG review, then disconnect. No shortcut should run against another application.
 - Click both printer lights. Check that both selections remain after refresh. Open each driver's preferences, change paper and check the reported size and margins. Restore the correct stock before testing.
 - Search Photos by name and filter queued, skipped, completed and reprinted jobs. Confirm the selected preview always matches and browsing never prints.
 

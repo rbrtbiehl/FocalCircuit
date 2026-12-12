@@ -1,6 +1,6 @@
 # Before you run FocalCircuit on Windows
 
-For the [portable Alpha 6 trial](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.1.0-alpha.6). Start with the camera. The Windows build watches the folder where Sony Remote saves JPEGs. [Sony's current requirements](https://support.d-imaging.sony.co.jp/app/imagingedge/en/) list Windows 11 on Intel or AMD. A Windows 10 laptop still needs a real transfer test even if FocalCircuit opens.
+For the [portable 0.6.1 • Beta 1 trial](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.1). Start with the camera. The Windows build watches the folder where Sony Remote saves JPEGs. [Sony's current requirements](https://support.d-imaging.sony.co.jp/app/imagingedge/en/) list Windows 11 on Intel or AMD. A Windows 10 laptop still needs a real transfer test even if FocalCircuit opens.
 
 ## 1. Check the laptop without installing anything
 
@@ -57,7 +57,7 @@ For a live preview trial, check that a moving picture appears in **Remote**. Pre
 
 ## 3. Optional offline check of the portable app
 
-Download the Windows x64 ZIP and SHA256SUMS from the private release. Compare the ZIP's SHA-256 from `Get-FileHash .\FocalCircuit-Windows-x64-Alpha6.zip` with the Windows line in SHA256SUMS. Close earlier versions and extract the complete verified ZIP to a new directory. Open the new FocalCircuit-Alpha6 folder. In the folder containing `FocalCircuit.exe` and `_internal`, open PowerShell and run the following. The alpha is unsigned. Follow your computer's software policies.
+Download the Windows x64 ZIP and SHA256SUMS from the GitHub release. Compare the ZIP's SHA-256 from `Get-FileHash .\FocalCircuit-Windows-x64-0.6.1-Beta1.zip` with the Windows line in SHA256SUMS. Close earlier versions and extract the complete verified ZIP to a new directory. Open the new FocalCircuit-0.6.1-Beta1 folder. In the folder containing `FocalCircuit.exe` and `_internal`, open PowerShell and run the following. The beta is unsigned. Follow your computer's software policies.
 
 ```powershell
 (Start-Process -FilePath '.\FocalCircuit.exe' -ArgumentList '--self-test' -Wait -PassThru -ErrorAction Stop).ExitCode
@@ -73,6 +73,6 @@ The station waits for the upload and verifies the HTTPS host, filename and downl
 
 ### What passed away from the laptop
 
-- The [Windows and Linux builds](https://github.com/rbrtbiehl/FocalCircuit/actions/runs/48961073328) passed automated tests and packaged self-tests. The Windows runner did not certify Windows 10.
+- Windows automation covers synthetic camera input, local proof generation and the packaged executable. A real Windows 10 laptop still needs a physical transfer and print test.
 - The public site advertised the media upload route and application passwords. A pre-existing JPEG returned HTTP 200 directly over HTTPS on the same host with a JPEG header. No live login, upload or site changes were made.
 - An isolated WordPress test used synthetic photos and virtual printers. Two orders were deferred through a station restart and uploaded in reverse order. Both decoded QR links returned the matching edited JPEG byte for byte. The 4×6 image was reduced to 4096×2731 and the 5×7 image stayed at 1100×1540. A two-copy reprint brought the totals to six photo proofs, three QR proofs and two uploads. The reprinted QR decoded to the same URL as the selected order.

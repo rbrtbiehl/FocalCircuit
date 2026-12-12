@@ -2,6 +2,8 @@
 
 ## Start here
 
+**FocalCircuit 0.6.1 • Beta 1 for Windows x64.** Open **Setup tips** on the main toolbar for the Windows checklist. Click a camera or printer light for its connection settings. **Updates** checks for a new Windows release.
+
 FocalCircuit is a test build for attended event photography. Press **F1** anywhere to open this guide. Search by keyword, select a topic and press Enter to find the next occurrence. Hover over a control for a short explanation.
 
 **First rehearsal.** Start in Test. Click New test shot. Change exposure, choose two copies and click Create test proofs. Open Print queue and select the completed row. Open its folder and check for two simulated photo prints and one QR proof. Test QR links point to files on this computer. They cannot deliver photos to guest phones.
@@ -14,52 +16,38 @@ FocalCircuit is a test build for attended event photography. Press **F1** anywhe
 
 ## Requirements
 
-- Use a 64-bit Windows computer or an x86-64 Linux system. The automated builds target Windows and Ubuntu 24.04. The local Linux build was exercised on Mint 22.3. These tests do not certify physical hardware.
+- Use a Windows x64 computer with the Sony Remote application and Windows printer drivers. Test the complete workflow on your specific Windows version. An automated build does not certify a physical station.
 - For an initial field trial, plan for a recent four-core CPU, 16 GB RAM, an SSD, a 1280 × 800 or larger display and continuous power. These are planning targets. Measure actual throughput before taking paid orders.
 - Reserve space for originals, printed and web versions, QR files, test proofs, calibration images and backups. Measure a ten-photo sample and multiply its average by the expected count, then leave extra space. Setup blocks below 1 GiB free. That threshold alone does not ensure sufficient space for the event.
-- Use one USB-tethered Sony body, a data-capable cable, stable power and JPEG capture. Target bodies are a7 II (ILCE-7M2), a7 III (ILCE-7M3) and a7R IV (ILCE-7RM4 or RM4A). A supported USB control entry alone does not confirm physical shutter transfer or live preview. Test each firmware and body. New cameras use discovery or the existing Sony USB bridge.
-- Use two separately named, installed physical printers for the wizard. Target models are Canon PIXMA G1220 and G1230. Have matching ink, stock, spare sheets and a working driver for each OS. Print a system test sheet before launching the station.
+- Use one USB-tethered Sony body, a data-capable cable, stable power and JPEG capture. Target bodies are a7 II (ILCE-7M2), a7 III (ILCE-7M3) and a7R IV (ILCE-7RM4 or RM4A). A supported USB control entry alone does not confirm physical shutter transfer or live preview. Test each firmware and body. Additional bodies require a successful Sony Remote transfer test.
+- Use one or two physical printers for Print only, or two for Live. Give each Windows queue a distinct name. Target models are Canon PIXMA G1220 and G1230. Have matching ink, stock, spare sheets and a working Windows driver for each printer. Print a system test sheet before launching the station.
 - Live delivery requires a reachable HTTPS WordPress site, an uploader account and a WordPress application password. An OpenAI API key is optional. Local Auto and portrait checks work without a cloud key.
 - Portable builds include the application runtime and face model. Source builds additionally require Python 3.12, the dependencies below and internet access to download packages and the model.
 
-## Windows setup
+## Windows setup checklist
 
-1. Close any previous build. Extract the complete Windows ZIP from the private GitHub release to a fresh local folder. Open FocalCircuit-Alpha6. Keep FocalCircuit.exe and _internal together. Verify the source before starting the unsigned test build.
-2. Install the Canon drivers for each exact printer. Use Windows Settings → Bluetooth & devices → Printers & scanners. Name the queues distinctly, for example Booth A and Booth B. Under Printing preferences choose the correct size, Photo Paper Plus Glossy II, Standard quality, color, simplex, one copy and borderless. Confirm the driver reports no margins.
-3. Install [Sony Imaging Edge Desktop](https://support.d-imaging.sony.co.jp/app/imagingedge/en/). Open Remote. Connect the camera by USB using PC Remote mode and select the camera in Remote. Use Remote for exposure controls, shutter and live view. FocalCircuit receives completed JPEGs from its local destination. The Windows build has no direct Sony SDK control.
-4. Create a new empty local folder for the shoot outside Pictures/FocalCircuit. In Remote select it as the destination, use unique sequential filenames and enable JPEG transfer. Check that a physical shutter press saves one file to the computer. If the shutter cannot transfer files, stop and verify the camera settings before proceeding.
-5. Start FocalCircuit.exe directly and check for **Alpha 6** in the title bar. Update any old shortcuts. In Shoot setup choose **Sony USB folder** and point it at the same destination. Arm the test only when the camera is connected. Press the physical shutter. Compare the image on the camera to the received preview. The folder bridge cannot independently sense USB disconnection. Check Remote whenever capture stops.
-6. If you use a managed PC, ask its administrator to permit the signed vendor tools and approved station package. Do not disable system protection.
+**0.6.1 • Beta 1** runs from the extracted Windows folder. Close the old version, extract the whole ZIP and start FocalCircuit-0.6.1-Beta1\FocalCircuit.exe. Keep _internal alongside it. Check the version in the title bar. Existing shortcuts still point to the previous version.
+
+1. **Start safely.** The station opens in Test. For a paper-free rehearsal click New test shot, then Create test proofs. Check Print queue for Done. Choose **Print only** for physical photos without a website. Use **Live** only when the WordPress account and public photo hosting are ready.
+2. **Prepare Sony.** Open [Imaging Edge Desktop Remote](https://support.d-imaging.sony.co.jp/app/imagingedge/en/), connect USB in PC Remote mode and choose the camera. Set JPEG Fine, full resolution and Single Shooting. Clear both program previews under Tools → Settings → Preview. Close Viewer. Choose an empty local destination such as Pictures\SonyTether outside the FocalCircuit archive.
+3. **Connect.** Click Camera or its status light. Choose the matching Remote window, click Choose folder, select its exact destination and click Connect. Wait for listening. Use Live view to check framing, then press the physical shutter. Expect one new image in review. Maximize FocalCircuit and enable Keep on top if desired. Finish or skip the rehearsal image before starting Shoot setup.
+4. **Identify each printer.** Install the Canon driver for each printer. Click Printers or a printer light. Check the port and driver under the list. Use System printers to name queues Booth A and Booth B. On Windows 10 look in Settings → Devices → Printers & scanners. Test one device at a time to match each label to its physical tray.
+5. **Load matching stock.** Use 4x6 by default or 5x7 for the whole shoot. Check Photo Paper Plus Glossy II, color, Standard, borderless, one copy and single-sided printing in Printing preferences for each queue. Select the pool, then Check media and queues. The software cannot see paper or ink.
+6. **Rehearse the shoot.** Open Shoot setup. Enter the shoot name and confirm the filename prefix. Choose the output mode. For real printing, approve a fresh shot and logo placement, select the queues, print and inspect the targets, then match colors if needed. For Live, scan the test QR on a signed-out phone. Confirm Ready for shoot only after checking the actual results.
+
+F1 opens help for the current task. Camera settings, paper and print settings, the setup wizard, portrait holds and queue recovery each have a section. For a managed PC, use your administrator’s approved deployment process.
 
 Official resources include [Sony USB connection instructions](https://support.d-imaging.sony.co.jp/app/imagingedge/en/instruction/4_1_connection.php), [Canon G1220 support](https://www.usa.canon.com/support/p/megatank-pixma-g1220) and [Canon G1230 support](https://www.usa.canon.com/support/p/pixma-g1230).
-
-## Linux setup
-
-1. Use a current x86-64 desktop with CUPS. On Ubuntu or Mint install runtime libraries if missing. A distribution-specific printer driver may be needed in addition to CUPS.
-
-```sh
-sudo apt-get update
-sudo apt-get install cups libegl1 libgles2 libgl1 libgl1-mesa-dri libxkbcommon0 libopengl0 libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0 libgphoto2-6
-lpstat -t
-```
-
-2. Add both printers using system Printers. Confirm the queues accept jobs and apply matching defaults. Verify that the selected driver advertises the requested zero-margin media through IPP or provide a PPD with an edge-to-edge imageable area. If the queue is missing or ineligible, do not use a generic driver that silently adds borders. Check the exact model's driver availability. The Linux target printers remain unqualified until physical sheets pass.
-3. Extract the complete Linux artifact. In the extracted directory run the following commands. Keep all bundled libraries and symlinks intact.
-
-```sh
-chmod +x FocalCircuit
-./FocalCircuit --self-test
-./FocalCircuit
-```
-
-4. Select PC Remote on the camera, attach USB, close file managers and competing tether programs that claim the device. Launch Shoot setup and select USB. The bundled libgphoto2 adapter discovers a USB camera. If no camera is found, check permissions, reconnect the cable, wake the body and close other importers. Do not run the station as root.
-5. Arm the test and press the physical shutter. Try USB shutter separately. Change only supported settings. If Live view fails, use post-capture review. When a separate Linux USB tether tool owns the camera, use its dedicated local JPEG destination through Sony USB folder. Only one program should open the device.
 
 ## Camera connection and test
 
 Use USB for every shoot. Wi-Fi pairing is outside this workflow. Select PC Remote as the connection mode or USB connection method. Menu wording varies. Start with still mode, full-size JPEG and computer transfer. Disable rapid burst during qualification and verify single shots first. If available, retain a second copy on the camera card. Confirm settings before relying on that backup.
 
-**USB on Linux** starts direct control. Controls such as ISO appear only when writable. Direct live view pauses during review. **Sony USB folder** receives finished JPEGs from the active USB tether application. The folder must be local, dedicated to the shoot and outside the archive. Only new or changed files are imported after connection. Use Import JPEG to recover earlier files after checking for duplicates.
+**Camera** and the camera light open the same connection panel. Sony Remote owns the USB body and exposure controls. FocalCircuit uses the chosen Remote window for Live view and software shutter, and watches the selected folder for completed JPEGs. The folder is remembered locally. Confirm it again at launch. Window identifiers last only for the current session.
+
+**Multiple cameras.** Work with one selected camera at a time. If several Remote windows are open, select one explicitly. Use Show Remote to check the body and save path. Give each body its own folder. The station cannot determine which camera produced a file in a shared directory. If the selected window disappears, choose Camera, wait for all transfers, Disconnect, then Refresh and select the correct window and folder again. Automatic requires a single visible Remote window for controls.
+
+**JPEG intake.** Connect to a dedicated local directory outside the archive. The chooser lists folders only. Only new or changed .JPG and .JPEG files enter the queue. A connection can listen for files even when the camera window cannot be found. Use Import JPEG to recover earlier files after checking for duplicates.
 
 **Keep Viewer closed.** In Imaging Edge **Remote**, go to **Tools → Settings → Preview**. Clear **Display preview in Viewer** and **Display preview with the selected program** if checked. Close Viewer, leave Remote running and take a new picture. [Sony's FAQ](https://support.d-imaging.sony.co.jp/app/imagingedge/en/faqs/) covers the Viewer option.
 
@@ -69,12 +57,12 @@ Use **Show Remote** for an intentional switch. The pin pauses for that action, o
 
 **JPEG only.** Choose JPEG Fine at full resolution on the camera. ARW files are ignored. If the folder receives an ARW alone, the station warns you. The station cannot change the camera's file format through a folder connection. If you keep RAW on the card, use full-size JPEG-only transfer where the body offers it. See the [a7R IV PC Remote options](https://helpguide.sony.net/ilc/1930/v1/en/contents/TP0002728092.html).
 
-**Windows live view.** Leave one Sony Imaging Edge Remote camera window open and restored. Close settings dialogs. Confirm the picture moves there. Press **Ctrl+L** in Remote only if the picture is hidden. In FocalCircuit click **Live view**. No WordPress, printer or folder setup is required to see this window.
+**Windows live view.** Leave the selected Sony Imaging Edge Remote window open and restored. Close settings dialogs. Confirm the picture moves there. Press **Ctrl+L** in Remote only if the picture is hidden. In FocalCircuit click **Live view**. No WordPress, printer or folder setup is required to see this window.
 
 - **Automatic** first tries **Window capture**. The frame counter shows updates from the Remote window, including its controls. Move a hand in front of the lens to confirm the camera feed itself is moving. Only the Remote window is mirrored. Preview frames stay in memory and never enter the output queue.
 - **Windows thumbnail** is an alternative that uses the Windows desktop compositor. Automatic switches to this method on a capture error or after five seconds without a new frame. Check motion visually because thumbnails have no frame count.
 - If the picture is black or frozen, choose the other method. **Show Remote** brings Sony to the front. Close any dialogs and make sure live view is on. Return to FocalCircuit and click **Reconnect**. **Toggle Sony feed** sends Ctrl+L once and can turn off a working feed. If both methods fail, use Remote for framing and report the message, Windows build and Sony version.
-- Choose **Sony USB folder** for capture and review. A new JPEG closes the preview and enters the review queue. Judge color, print crop and overlay on the captured JPEG. **Back to review** closes the preview without taking a picture.
+- Choose **Camera** for capture and review. A new JPEG closes the preview and enters the review queue. Judge color, print crop and overlay on the captured JPEG. **Back to review** closes the preview without taking a picture.
 
 **Shutter and Hotkey.** The camera’s own shutter is the normal trigger. The large Shutter button and F8 also request an exposure. Choose Hotkey, press your preferred key combination and save. Use a function key to avoid interfering with text entry. The shortcut works in the station and Windows Live view outside editing fields, menus and modal dialogs. It ignores auto-repeat. It does not approve or print a job.
 
@@ -82,9 +70,9 @@ Use **Show Remote** for an intentional switch. The pin pauses for that action, o
 
 If the lens is still focusing when the key is released, try 1200 ms and repeat with a clearly lit subject. Use the shortest reliable hold. The control accepts 0 (Quick tap) through 3000 ms and saves the choice for the next session. This sets the maximum time the app holds **1** in Remote. It cannot sense focus lock and does not change shutter speed, physical shutter operation or autofocus settings. The hold ends early if a JPEG arrives, Remote loses focus or you disconnect the station. The timeout allows 12 seconds plus the hold duration for a JPEG. There is no automatic retry. Check the camera and destination folder before retrying.
 
-On Linux the active direct connection exposes supported ISO, shutter, aperture, white balance, compensation, focus and metering choices. On Windows press the top-row **1** in Remote first. If it fails, check still-photo mode, autofocus and the physical shutter. If it works, select **Sony USB folder** and try **Shutter** or **F8**. Remote briefly takes focus for the [Sony shortcut](https://support.d-imaging.sony.co.jp/app/imagingedge/en/instruction/6_3_keyboard_shortcuts.php). Run both apps normally, keep Remote out of text fields and close dialogs. The bridge sends once, with no automatic retry. Check whether a photo was actually taken before pressing again. Both the mirror and the shutter bridge require testing with your installed Remote version.
+Press the top-row **1** in Remote first. If it fails, check still-photo mode, autofocus and the physical shutter. If it works, select **Camera** and try **Shutter** or **F8**. Remote briefly takes focus for the [Sony shortcut](https://support.d-imaging.sony.co.jp/app/imagingedge/en/instruction/6_3_keyboard_shortcuts.php). Run both apps normally, keep Remote out of text fields and close dialogs. The bridge sends once, with no automatic retry. Check whether a photo was actually taken before pressing again. Both the mirror and the shutter bridge require testing with your installed Remote version.
 
-**Disconnect** ends capture intake. Let active transfers finish, then reconnect and test again. If an image appears twice, stop the second import and compare the original and archive. Never run two intake paths for the same camera. Manual Import JPEG creates a new capture intentionally.
+**Camera → Disconnect** ends capture intake and clears the selected window. Let active transfers finish, then reconnect and test again. If an image appears twice, stop the second import and compare the original and archive. Never run two intake paths for the same camera. Manual Import JPEG creates a new capture intentionally.
 
 ## WordPress setup and privacy
 
@@ -100,17 +88,17 @@ See [WordPress application passwords](https://developer.wordpress.org/rest-api/u
 
 **1 · Shoot and output.** Finish or skip the current review before opening Shoot setup. Enter a shoot name and check the filename prefix. Winter Gala becomes winter-gala-0001.jpg. Use different prefixes on different computers. Choose 4x6 or 5x7 and confirm the paper type.
 
-- **Test** → **Save test setup** checks free space and saves your settings immediately. No camera or printer required. Import a JPEG or use Sony USB folder for new shots. Proof filenames include -proof.
+- **Test** → **Save test setup** checks free space and saves your settings immediately. No camera or printer required. Import a JPEG or use Camera for new shots. Proof filenames include -proof.
 - **Print only** → **Continue to camera** checks disk space and goes to the USB test. No login, site check, upload, or QR sheet. Orders finish after printing and stay out of the upload queue. Existing Live orders wait for Live mode with the original account.
 - **Live** → **Check station and sign in** checks disk space and authenticates WordPress. Only this mode publishes.
 
 **Quick paper test without a camera.** In the main window choose **Output → Print only**, click **Discover printers**, select the matching queues, check the media and click **Apply output settings**. Click **Import JPEG** and review the photo. **Print photos** uses real paper. New test shot always produces local proof files. Manual setup skips the readiness checks.
 
-**2 · Camera.** Connect USB, arm capture and press the shutter. Review the preview. Use the actual event lighting. The wizard arms automatically on this step. To retake, click Arm capture.
+**2 · Camera.** Open Camera to confirm the Remote window and JPEG folder. Wait for listening and press the physical shutter or click Test shutter. Review the preview. Use the actual event lighting. The wizard arms automatically on this step. To retake, click Arm capture.
 
 **Shoot logo.** Click Load PNG on the test photo page. Drag over the photo, choose a width and set the opacity. Show logo toggles the graphic without erasing the settings. Check both print edges before approval. The wizard uses the current logo on the targets and test upload, then stores it when live setup succeeds. During the shoot use Develop → Show logo for a single shot. To change subsequent shots as well, click Save as capture preset. Rearm to replace a bad test before approval. The wizard uses a separate test filename, so it does not consume the guest counter.
 
-**3 · Printers.** Discover and select one or two printers for Print only, or two for Live. Confirm the trays and driver preferences. Print one test target per printer. Each contains the same photo and reference patches. Check border coverage, banding and clipping.
+**3 · Printers.** The list loads automatically. Click Discover printers to refresh. Select one or two printers for Print only, or two for Live. Confirm the trays and driver preferences. Print one test target per printer. Each contains the same photo and reference patches. Check border coverage, banding and clipping.
 
 **4 · Match.** With two printers compare the sheets. Open color matching if needed. Retest the proposed correction, then save it. Confirm the physical checks. **Start print-only shoot** verifies the camera, disk and printers and completes setup. In Live, the next action uploads a public test image and prints one QR sheet on A.
 
@@ -120,7 +108,11 @@ Closing the wizard does not undo submitted prints or delete uploaded media. Chec
 
 ## Paper and print settings
 
-Click **Printers** or a printer status light to open Output and discover installed queues. **System printers** opens the system settings if a printer is missing. Select the first queue and click **Printing preferences** to open its driver. Set borderless, the selected size, glossy stock and Standard quality. Save and repeat for each queue. Select the printers you want active. Run **Check media and queues**, correct any size, margin or connection warnings, and click **Apply output settings**. For physical prints choose **Print only** or **Live**. Test stays local. The same driver controls are available on the wizard printer page.
+Click **Printers** or a printer status light to open Output and discover installed queues. A light focuses that queue and preserves the selected pool. Click list rows to select or deselect them. Check the current port and driver below the list. Two queues pointing to the same numbered USB port are blocked. Verify physical identities manually for network ports and shared printers.
+
+**Change a connection.** Click the status light of the printer being replaced. Choose **Replace queue…**, pick an unselected Windows queue and verify the port. Check media and click **Apply output settings**. Existing queued orders keep their assignments. Use Printer recovery to redirect waiting work. Changing a physical port or driver is a Windows setting under System printers. Repeat Shoot setup and check color before resuming.
+
+**Driver setup.** **System printers** opens the system settings if a printer is missing. Select the first queue and click **Printing preferences** to open its driver. Set borderless, the selected size, glossy stock and Standard quality. Save and repeat for each queue. Select the printers you want active. Run **Check media and queues**, correct any size, margin or connection warnings, and click **Apply output settings**. For physical prints choose **Print only** or **Live**. Test stays local. The same driver controls are available on the wizard printer page.
 
 **Default** is 4 by 6 inches with Canon Photo Paper Plus Glossy II. The other size is 5 by 7 inches. Set the same size and type in both printer drivers and on both physical machines. Keep them fixed for the entire live shoot. The station cannot sense the paper in the tray. Use a different named queue for replacement hardware and recalibrate.
 
@@ -183,7 +175,7 @@ If the provider times out, returns invalid values or the edit changes, the exist
 
 ## Developer installation and verification
 
-Use Python 3.12 in a virtual environment. Run from a local checkout. On Linux install python3-venv, python3-dev, build-essential and libcups2-dev in addition to the runtime dependencies. On Windows install Python with the launcher. Create and activate the environment with the commands for your OS.
+Use 64-bit Python 3.12 with the launcher. Run these commands from a local Windows checkout.
 
 Windows PowerShell
 
@@ -192,16 +184,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-Linux
-
-```sh
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-Both platforms
-
-```sh
+```powershell
 python -m pip install -r requirements.txt zxing-cpp pyinstaller
 python -m pip install --no-deps --only-binary=:all: -r windows-preview.txt
 python model.py
@@ -217,7 +200,7 @@ The model downloader checks the pinned digest. Run the packaged executable with 
 
 Read the strip below the main controls. Green means the latest check succeeded. Amber means a check is pending, a printer is out of service, or the camera folder has no recent transfer. Red means check the connection, credentials, driver or disk. Gray means a service is not configured. Hover for detail.
 
-The USB light reflects the direct session or a JPEG received in the last 30 seconds from Sony Remote. Folder monitoring alone cannot verify a physical cable. Printer indicators show configured queue availability and job count for the current paper size. A green queue does not confirm the actual paper, ink or nozzle condition. The WordPress light checks authenticated access about every 30 seconds while live. It does not upload images to test connectivity. Use Shoot setup to confirm actual publishing. The storage indicator warns below 10 GiB and turns red below 1 GiB.
+The camera light turns green for a JPEG received in the last 30 seconds from Sony Remote. Folder monitoring alone cannot verify a physical cable. Printer indicators show configured queue availability and job count for the current paper size. A green queue does not confirm the actual paper, ink or nozzle condition. The WordPress light checks authenticated access about every 30 seconds while live. It does not upload images to test connectivity. Use Shoot setup to confirm actual publishing. The storage indicator warns below 10 GiB and turns red below 1 GiB.
 
 ## Printer recovery
 
@@ -227,6 +210,17 @@ Use **Printer recovery** from the main view or Print queue. Choose the problem t
 - **All waiting.** Choose the healthy printer and Route all waiting. This resets individual overrides and changes the default for subsequent submissions in the current pool. Ready, unsent stages in the current shoot can retry. Paused jobs stay held. Reconnect the original pool to finish older orders. Choose Automatic and Route all waiting to return to balancing.
 - **Already submitted.** The app does not remove system jobs. Pause or cancel the old job in the operating system and verify actual sheets. In Reconcile select Yes only if all required sheets arrived. Select No after canceling the old job and enter the remaining number. Use the new destination for those sheets. A delayed QR can be routed separately. Match by public filename at pickup.
 - **Bad sheet on a completed job.** Select Replace photos only for a specified quantity or Replace QR only for one QR. These reuse verified files without another upload. Print-only orders have no QR replacement.
-- **Cleaning and return.** Open maintenance opens printer settings or local CUPS administration. Run the nozzle check and cleaning through Canon's utility or the printer controls. Follow the exact model's instructions. No automatic cleaning command is sent. Check the paper, print a physical test and confirm no old jobs remain. Click Check and restore, confirm the result and return routing to Automatic when appropriate. Rematch color after maintenance.
+- **Cleaning and return.** Open maintenance opens Windows printer settings. Run the nozzle check and cleaning through Canon's utility or the printer controls. Follow the exact model's instructions. No automatic cleaning command is sent. Check the paper, print a physical test and confirm no old jobs remain. Click Check and restore, confirm the result and return routing to Automatic when appropriate. Rematch color after maintenance.
 
 If all queues are unavailable, wait for a healthy printer and retry the unsubmitted stage. Do not delete the job or create another capture to fix a print fault.
+
+## Updates and rollback
+
+Choose **Updates → Check for updates** between shoots. Only a manual check contacts GitHub. It checks public Windows releases for newer betas and stable versions. A connection failure leaves the installed version unchanged. Use Releases to view the project releases in a browser.
+
+1. Finish reviews, uploads and print jobs. Close Live view and choose Camera → Disconnect. Back up your station archive before an upgrade.
+2. Click **Download and install**. Allow 4 GiB free. FocalCircuit checks the size and SHA-256 against GitHub before unpacking to a new folder under %LOCALAPPDATA%\FocalCircuit\Versions. This is an unsigned build. The checksum verifies the downloaded bytes against the release metadata.
+3. Leave the desktop shortcut option checked to create a shortcut named for the new version. Choose **Restart now** or use Open folder to launch it later. Check the title bar, reconnect the camera, confirm output settings and repeat a test shot.
+4. For rollback, close the new version and run the previous FocalCircuit.exe. Keep both folders until testing is complete. Both versions share Pictures\FocalCircuit. Changing versions does not roll back archive changes or cancel submitted work.
+
+Earlier alpha builds require the first beta ZIP download from GitHub. Updates are manual and never install during startup.

@@ -21,10 +21,15 @@ TIPS = {
     "Route all waiting": "Apply a pool override to waiting and future submissions. This does not cancel system jobs.",
     "Replace photos only": "Replace damaged photo sheets without repeating the QR or upload.",
     "Replace QR only": "Replace a damaged QR using the archived verified file.",
-    "USB": "Open a direct USB connection on Linux. Use Imaging Edge Remote with Sony USB folder on Windows.",
-    "Sony USB folder": "Select the local output folder of your USB tether software. Only new JPEGs will be received.",
-    "Disconnect": "Release the camera connection. Check pending file transfers first.",
-    "Live view": "Windows mirrors Sony Remote. Keep Remote open and restored. Linux uses a direct USB preview.",
+    "Camera": "Select a Sony Remote window for Live view and Shutter, and its local save folder for incoming JPEGs.",
+    "Updates": "Check for newer FocalCircuit releases and install a verified Windows package between shoots.",
+    "Setup tips": "Open the Windows checklist for Sony Remote, printers and a rehearsal without WordPress.",
+    "Refresh": "Find open Sony Remote camera windows again. Close camera selection and settings dialogs first.",
+    "Choose folder…": "Choose the same local folder used in Remote. Existing shots are ignored.",
+    "Connect": "Listen for new JPEG files. Verify the USB connection with a new test shot.",
+    "Disconnect": "Stop listening for files without closing Remote. Let pending transfers finish first.",
+    "Live view": "Mirror Sony Imaging Edge Remote. Keep Remote open and restored.",
+    "Replace queue…": "Choose a different installed printer for this pool. Check media, then apply. Use Printer recovery for existing jobs.",
     "Keep on top": "Keep FocalCircuit above ordinary windows during capture. Maximize the station and disable Viewer previews in Sony Remote. Show Remote temporarily releases this setting.",
     "Toggle Sony feed": "Send Ctrl+L once to the Sony Remote window. It toggles live view on or off.",
     "Show Remote": "Bring Sony Remote to the front so you can check that the picture is moving.",
@@ -35,7 +40,7 @@ TIPS = {
     "Printers": "Show installed queues, configure driver preferences and check media before applying output settings.",
     "System printers": "Open system printer settings to add or troubleshoot a queue.",
     "Printing preferences": "Open the current printer’s driver. Set photo size, borderless, Standard and the correct stock.",
-    "Shutter": "Request one exposure via direct USB or the Sony Remote bridge. The physical shutter remains active.",
+    "Shutter": "Request one exposure from the chosen Sony Remote window. The physical shutter remains active.",
     "Hotkey": "Choose the shutter key (default F8) and adjust the Windows Sony autofocus hold. Use Single Shooting.",
     "Shutter settings": "Set the Windows autofocus hold for Sony Remote. Start at 800 ms in Single Shooting.",
     "Import JPEG": "Create new captures from existing JPEGs. Check the queue first to avoid duplicate orders.",
@@ -56,14 +61,14 @@ TIPS = {
     "Analyze this photo": "Send a reduced photo to OpenAI with your session key. API fees can apply.",
     "Apply suggestion": "Apply only the most recent suggestion for this edit.",
     "Forget key": "Remove the OpenAI key from the input field. Previously sent requests may still finish.",
-    "Discover printers": "Refresh system queues. Select two different physical printers with identical stock.",
+    "Discover printers": "Refresh system queues. Check ports and use matching paper across selected physical printers.",
     "Check media and queues": "Show eligible queues and current job counts. Check actual paper manually.",
     "Apply output settings": "Use these delivery settings for the displayed capture and future shots. Live uploads are public.",
     "Match printers…": "Compare two printed reference charts and save a correction for printer B.",
     "Approve flagged portrait": "Override only after visually inspecting all faces. Skip and retake if needed.",
     "Skip": "Keep the original on disk without uploading or printing this capture.",
     "Arm capture": "Listen for one new USB-tethered JPEG. Take a fresh photo after arming.",
-    "USB shutter": "Arm and release the directly connected Linux camera.",
+    "Test shutter": "Arm the test and request one exposure in the selected Sony Remote window.",
     "Approve this test photo": "Freeze the displayed crop and logo for both test targets and the WordPress test.",
     "AI review": "Send the two cropped chart panels for an optional cloud quality check.",
     "Test correction": "Print both charts again with the proposed change applied only to B.",
@@ -151,7 +156,11 @@ class Context(QObject):
                 w.find.setFocus()
                 return True
             topic = "Start here"
-            if hasattr(w, "pages"):
+            if w and (
+                "Camera connection" in w.windowTitle() or "Live view" in w.windowTitle()
+            ):
+                topic = "Camera connection"
+            elif hasattr(w, "pages"):
                 topic = [
                     "Shoot setup",
                     "Camera connection",
@@ -159,6 +168,8 @@ class Context(QObject):
                     "Color matching",
                     "Shoot setup",
                 ][w.pages.currentIndex()]
+            elif w and "Updates" in w.windowTitle():
+                topic = "Updates"
             elif w and "Printer recovery" in w.windowTitle():
                 topic = "Printer recovery"
             elif w and "Match printers" in w.windowTitle():

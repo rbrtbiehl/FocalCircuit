@@ -1,5 +1,3 @@
-import re
-import sys
 from pathlib import Path
 
 from PIL import Image
@@ -17,51 +15,40 @@ def choose(counts, last=""):
     return min(names[cut:] + names[:cut], key=counts.get)
 
 
-def names():
-    if sys.platform == "win32":
-        import win32print as w
+def connections():
+    """Read Windows queue names and their configured ports off the UI thread."""
+    import win32print as w
 
-        return [
-            p[2]
-            for p in w.EnumPrinters(w.PRINTER_ENUM_LOCAL | w.PRINTER_ENUM_CONNECTIONS)
-        ]
-    import cups
-
-    return list(cups.Connection().getPrinters())
+    flags = w.PRINTER_ENUM_LOCAL | w.PRINTER_ENUM_CONNECTIONS
+    devices = w.EnumPrinters(flags, None, 2)
+    return {
+        d["pPrinterName"]: (d.get("pPortName") or "", d.get("pDriverName") or "")
+        for d in devices
+        if d.get("pPrinterName")
+    }
 
 
 def open_preferences(name=None):
     """Open the local driver's own settings. Never change media implicitly."""
-    if sys.platform == "win32":
-        import os
-        import subprocess
+    import os
+    import subprocess
 
-        if not name:
-            os.startfile("ms-settings:printers")
-            return
-        import win32api
+    if not name:
+        os.startfile("ms-settings:printers")
+        return
+    import win32api
 
-        system = Path(win32api.GetSystemDirectory())
-        subprocess.Popen(
-            [
-                str(system / "rundll32.exe"),
-                "printui.dll,PrintUIEntry",
-                "/e",
-                "/n",
-                name,
-            ],
-            cwd=str(system),
-        )
-    else:
-        from urllib.parse import quote
-
-        from PySide6.QtCore import QUrl
-        from PySide6.QtGui import QDesktopServices
-
-        if not QDesktopServices.openUrl(
-            QUrl("http://localhost:631/printers/" + quote(name or "", safe=""))
-        ):
-            raise RuntimeError("Open the system printer settings to check your queue.")
+    system = Path(win32api.GetSystemDirectory())
+    subprocess.Popen(
+        [
+            str(system / "rundll32.exe"),
+            "printui.dll,PrintUIEntry",
+            "/e",
+            "/n",
+            name,
+        ],
+        cwd=str(system),
+    )
 
 
 def check_queues(pool, size):
@@ -86,196 +73,6 @@ def match(size, w, h, tolerance):
     )
 
 
-def ppd_media(text, size):
-    """Read only dimensions. Never execute PPD commands."""
-    dimensions = {}
-    printable = {}
-    for line in text.splitlines():
-        entry = re.match(
-            r'^\*(PaperDimension|ImageableArea)\s+([a-zA-Z0-9._-]+)(?:/[^:]*)?:\s*"([^"]+)"',
-            line,
-        )
-        if entry is None:
-            continue
-        attr, name, numbers = entry.groups()
-        try:
-            values = tuple(map(float, numbers.split()))
-        except ValueError:
-            continue
-        if attr == "PaperDimension" and len(values) == 2:
-            dimensions[name] = values
-        elif attr == "ImageableArea" and len(values) == 4:
-            printable[name] = values
-    photo = qr = None
-    for name, (w, h) in dimensions.items():
-        if name not in printable or not match(size, w / 72, h / 72, 5):
-            continue
-        x, y, right, top = printable[name]
-        if x <= 0 and y <= 0 and right >= w and top >= h:
-            photo = name
-        elif right - x > 200 and top - y > 240:
-            qr = name
-    return photo, qr
-
-
-class Cups:
-    def __init__(self):
-        import cups
-
-        self.c = cups.Connection()
-        self.options = {}
-
-    def fallback(self, name, size):
-        try:
-            path = self.c.getPPD(name)
-        except (RuntimeError, AttributeError):
-            return None, None
-        if not isinstance(path, str):
-            return None, None
-        file = Path(path)
-        try:
-            return ppd_media(file.read_text(encoding="latin1"), size)
-        except OSError:
-            return None, None
-        finally:
-            file.unlink(missing_ok=True)
-
-    def counts(self, pool, size):
-        self.qr_options = {}
-        jobs = self.c.getJobs(which_jobs="not-completed", my_jobs=False)
-        found = {}
-        for name in pool:
-            try:
-                a = self.c.getPrinterAttributes(
-                    name,
-                    requested_attributes=[
-                        "printer-state",
-                        "printer-state-reasons",
-                        "printer-is-accepting-jobs",
-                        "queued-job-count",
-                        "media-col-database",
-                    ],
-                )
-            except RuntimeError:
-                continue
-            if a.get("printer-state") not in (3, 4) or not a.get(
-                "printer-is-accepting-jobs"
-            ):
-                continue
-            if any(
-                any(
-                    reason.startswith(s)
-                    for s in (
-                        "offline",
-                        "paused",
-                        "media-empty",
-                        "media-jam",
-                        "door-open",
-                        "toner-empty",
-                        "connecting-to-device",
-                        "output-area-full",
-                    )
-                )
-                for reason in a.get("printer-state-reasons", [])
-            ):
-                continue
-            records = a.get("media-col-database") or []
-            if isinstance(records, dict):
-                records = [records]
-            for m in records:
-                if not isinstance(m, dict):
-                    continue
-                dim = m.get("media-size", {})
-                key = m.get("media-key") or m.get("media-size-name")
-                if (
-                    key
-                    and m.get("media-left-margin", 0) > 0
-                    and match(
-                        size,
-                        dim.get("x-dimension", 0) / 2540,
-                        dim.get("y-dimension", 0) / 2540,
-                        5,
-                    )
-                ):
-                    self.qr_options[name] = {"media": key}
-                    break
-            for media in records:
-                if not isinstance(media, dict):
-                    continue
-                dims = media.get("media-size", {})
-                if all(
-                    media.get("media-" + s + "-margin") == 0
-                    for s in ("top", "left", "bottom", "right")
-                ) and match(
-                    size,
-                    dims.get("x-dimension", 0) / 2540,
-                    dims.get("y-dimension", 0) / 2540,
-                    5,
-                ):
-                    key = media.get("media-key") or media.get("media-size-name")
-                    if not key:
-                        continue
-                    self.options[name] = {
-                        "media": key,
-                        "print-scaling": "fill",
-                        "sides": "one-sided",
-                    }
-                    found[name] = max(
-                        a.get("queued-job-count", 0),
-                        sum(
-                            j.get("job-printer-uri", "").endswith("/" + name)
-                            for j in jobs.values()
-                        ),
-                    )
-                    break
-            if name not in found:
-                photo, regular = self.fallback(name, size)
-                if photo:
-                    self.options[name] = {
-                        "media": photo,
-                        "print-scaling": "fill",
-                        "sides": "one-sided",
-                    }
-                    if regular:
-                        self.qr_options[name] = {"media": regular}
-                    found[name] = max(
-                        a.get("queued-job-count", 0),
-                        sum(
-                            j.get("job-printer-uri", "").endswith("/" + name)
-                            for j in jobs.values()
-                        ),
-                    )
-        return found
-
-    def submit(self, name, path, n):
-        return self.c.printFile(
-            name,
-            str(path),
-            path.stem,
-            {
-                **self.options[name],
-                "copies": str(n),
-                "print-quality": "4",
-                **(
-                    {
-                        **getattr(self, "qr_options", {}).get(name, {}),
-                        "print-color-mode": "monochrome",
-                        "ColorModel": "Gray",
-                        "print-quality": "3",
-                        "print-scaling": "fit",
-                    }
-                    if path.stem.endswith("-QR")
-                    else {}
-                ),
-            },
-        )
-
-    def state(self, name, job):
-        return {9: "done", 7: "failed", 8: "failed"}.get(
-            self.c.getJobAttributes(job)["job-state"], "pending"
-        )
-
-
 class Windows:
     def __init__(self):
         import win32print
@@ -285,32 +82,29 @@ class Windows:
         self.ui = win32ui
 
     def dc(self, name, mono=False):
-        if sys.platform == "win32":
-            import win32con
-            import win32gui
+        import win32con
+        import win32gui
 
-            h = self.w.OpenPrinter(name)
+        h = self.w.OpenPrinter(name)
+        try:
+            # Level 9 reflects this user's Printing preferences.
             try:
-                # Level 9 reflects this user's Printing preferences.
-                try:
-                    mode = self.w.GetPrinter(h, 9)["pDevMode"]
-                except (OSError, KeyError, ValueError):
-                    mode = None
-                if mode is None:
-                    mode = self.w.GetPrinter(h, 2)["pDevMode"]
-                if mode is not None:
-                    mode.Fields |= (
-                        win32con.DM_PRINTQUALITY
-                        | win32con.DM_COPIES
-                        | win32con.DM_COLOR
-                    )
-                    mode.PrintQuality = -1 if mono else -3
-                    mode.Color = 1 if mono else 2
-                    mode.Copies = 1
-                    handle = win32gui.CreateDC("WINSPOOL", name, mode)
-                    return self.ui.CreateDCFromHandle(handle)
-            finally:
-                self.w.ClosePrinter(h)
+                mode = self.w.GetPrinter(h, 9)["pDevMode"]
+            except (OSError, KeyError, ValueError):
+                mode = None
+            if mode is None:
+                mode = self.w.GetPrinter(h, 2)["pDevMode"]
+            if mode is not None:
+                mode.Fields |= (
+                    win32con.DM_PRINTQUALITY | win32con.DM_COPIES | win32con.DM_COLOR
+                )
+                mode.PrintQuality = -1 if mono else -3
+                mode.Color = 1 if mono else 2
+                mode.Copies = 1
+                handle = win32gui.CreateDC("WINSPOOL", name, mode)
+                return self.ui.CreateDCFromHandle(handle)
+        finally:
+            self.w.ClosePrinter(h)
         dc = self.ui.CreateDC()
         dc.CreatePrinterDC(name)
         return dc
@@ -452,4 +246,4 @@ class Proof:
 def backend(test):
     if test:
         return Proof()
-    return Windows() if sys.platform == "win32" else Cups()
+    return Windows()

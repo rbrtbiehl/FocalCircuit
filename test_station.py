@@ -136,27 +136,6 @@ class Pipeline(unittest.TestCase):
                 imaging.validate(bad)
         self.assertEqual(imaging.validate(imaging.LIMITS), imaging.LIMITS)
 
-    def test_cups(self):
-        driver = printers.Cups.__new__(printers.Cups)
-        driver.c = Mock()
-        media = {
-            "media-size": {"x-dimension": 10160, "y-dimension": 15240},
-            "media-key": "4x6.Borderless",
-        }
-        for side in ("left", "right", "top", "bottom"):
-            media["media-" + side + "-margin"] = 0
-        driver.options = {}
-        driver.c.getJobs.return_value = {}
-        driver.c.getPrinterAttributes.return_value = {
-            "printer-state": 3,
-            "printer-is-accepting-jobs": True,
-            "media-col-database": [media],
-        }
-        self.assertEqual(driver.counts(["A"], "4x6"), {"A": 0})
-        self.assertFalse(driver.counts(["A"], "5x7"))
-        media["media-left-margin"] = 50
-        self.assertFalse(driver.counts(["A"], "4x6"))
-
     def test_ui(self):
         app = QApplication.instance() or QApplication([])
         win = Window(self.tmp.name)
@@ -272,7 +251,16 @@ class Extended(unittest.TestCase):
                         w.busy or h.lights.busy or h.active, w.message.text()
                     )
 
-                with patch("printers.backend", return_value=d):
+                with (
+                    patch("printers.backend", return_value=d),
+                    patch(
+                        "printers.connections",
+                        return_value={
+                            f"PIXMA {n}": (f"USB00{i}", "Canon")
+                            for i, n in enumerate("AB"[:count], 1)
+                        },
+                    ),
+                ):
                     if not count:
                         w.output.setCurrentIndex(TEST)
                     w.start.click()
@@ -283,7 +271,7 @@ class Extended(unittest.TestCase):
                         wait()
                         w.approve.click()
                         wait()
-                        w.queues.addItems(["PIXMA A", "PIXMA B"][:count])
+                        self.assertEqual(w.queues.count(), count)
                         w.queues.selectAll()
                         w.loaded.setChecked(True)
                         w.targets()
@@ -487,6 +475,13 @@ class Extended(unittest.TestCase):
 
             d = printers.Proof()
             with (
+                patch(
+                    "printers.connections",
+                    return_value={
+                        "PIXMA A": ("USB001", "Canon"),
+                        "PIXMA B": ("USB002", "Canon"),
+                    },
+                ),
                 patch("setup_shoot.check_site"),
                 patch("indicators.check_site"),
                 patch("setup_shoot.printers.backend", return_value=d),
@@ -522,7 +517,7 @@ class Extended(unittest.TestCase):
                 self.assertEqual(w.o["x"], position)
                 w.approve.click()
                 wait()
-                w.queues.addItems(["PIXMA A", "PIXMA B"])
+                self.assertEqual(w.queues.count(), 2)
                 w.queues.selectAll()
                 self.assertEqual(w.size.currentText(), "4x6")
                 self.assertEqual(w.stock.currentText(), imaging.DEFAULT_PAPER)
@@ -571,16 +566,6 @@ class Extended(unittest.TestCase):
             s.db.close()
 
     def test_mono_qr_only(self):
-        driver = printers.Cups.__new__(printers.Cups)
-        driver.c = Mock()
-        driver.options = {"A": {"media": "4x6.Borderless"}}
-        driver.submit("A", Path("shot-QR.png"), 1)
-        self.assertEqual(
-            driver.c.printFile.call_args.args[-1]["print-color-mode"], "monochrome"
-        )
-        driver.submit("A", Path("shot-photo.jpg"), 2)
-        self.assertNotIn("print-color-mode", driver.c.printFile.call_args.args[-1])
-        self.assertEqual(driver.c.printFile.call_args.args[-1]["print-quality"], "4")
         for size in imaging.SIZES:
             page = imaging.sheet("https://example.org/image.jpg", size, "123")
             self.assertEqual(page.mode, "1")
@@ -660,11 +645,16 @@ class Extended(unittest.TestCase):
             self.assertEqual(h.shutter_shortcut.key().toString(), "F8")
             h.cam.connected = True
             h.set_key("F9")
-            QTest.keyClick(h, Qt.Key_F9)
-            app.processEvents()
-            self.assertEqual(h.cam.commands.get_nowait(), "capture")
-            h.release()
-            self.assertTrue(h.cam.commands.empty())
+            h.cam.folder = folder
+            with patch.object(h, "run") as run:
+                QTest.keyClick(h, Qt.Key_F9)
+                app.processEvents()
+                h.release()
+                run.assert_called_once()
+                with patch("app.send_shortcut") as send:
+                    run.call_args.args[0]()
+                    send.assert_called_once()
+                    self.assertEqual(send.call_args.args[:2], ("photo", int(h.winId())))
             with self.assertRaises(ValueError):
                 h.set_key("F1")
             help_view = Help(h, "Camera connection")
@@ -705,38 +695,6 @@ class Extended(unittest.TestCase):
                 c.stop.set()
                 c.thread.join(3)
 
-    def test_fake_sony(self):
-        import sys
-
-        from camera import Camera
-
-        camera = Camera()
-        received = []
-        camera.image.connect(lambda raw, key: received.append(raw))
-        camera.commands.put("capture")
-        adapter = Mock()
-        body = adapter.Camera.return_value
-        body.get_port_info.return_value.get_path.return_value = "usb:001,002"
-        body.get_config.return_value.get_child_by_name.return_value.get_readonly.return_value = True
-        path = Mock()
-        path.name = "photo.JPG"
-        body.capture.return_value = path
-        adapter.GP_EVENT_FILE_ADDED = 3
-
-        def physical(*args):
-            camera.stop.set()
-            return 3, path
-
-        body.wait_for_event.side_effect = physical
-        body.file_get.return_value.get_data_and_size.side_effect = [
-            jpeg(),
-            jpeg(color="blue"),
-        ]
-        with patch.dict(sys.modules, {"gphoto2": adapter}):
-            camera.usb()
-        self.assertEqual(received, [jpeg(), jpeg(color="blue")])
-        body.exit.assert_called_once()
-
     def test_print_only_correction(self):
         with tempfile.TemporaryDirectory() as folder:
             s = Station(folder)
@@ -756,16 +714,6 @@ class Extended(unittest.TestCase):
                 )
             self.assertNotEqual(key, imaging.stock_key("4x6", "matte"))
             s.db.close()
-
-    def test_ppd_borderless(self):
-        ppd = '''*ImageableArea Photo4x6/4 by 6: "5 5 283 427"
-*PaperDimension Photo4x6: "288 432"
-*ImageableArea Photo4x6.Full/Borderless: "0 0 288 432"
-*PaperDimension Photo4x6.Full: "288 432"
-*PaperDimension Five: "360 504"
-*ImageableArea Five: "4 4 356 500"'''
-        self.assertEqual(printers.ppd_media(ppd, "4x6"), ("Photo4x6.Full", "Photo4x6"))
-        self.assertEqual(printers.ppd_media(ppd, "5x7"), (None, "Five"))
 
     def test_ai_service_response(self):
         import json

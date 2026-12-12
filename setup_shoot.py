@@ -3,7 +3,6 @@
 import io
 import json
 import shutil
-import sys
 import time
 import uuid
 from urllib.parse import urlsplit
@@ -12,11 +11,9 @@ import requests
 from PIL import Image
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QCheckBox,
     QDialog,
     QLineEdit,
-    QListWidget,
     QMessageBox,
     QSpinBox,
     QStackedWidget,
@@ -27,6 +24,7 @@ from PySide6.QtWidgets import (
 import imaging
 import printers
 from calibration_ui import Match, build_pair
+from connections import PrinterList
 from station import (
     OUTPUT_LABELS,
     PRINT_ONLY,
@@ -164,22 +162,18 @@ class Setup(QDialog):
         p.addWidget(self.start)
         p = page(
             "Connect and test the shutter",
-            "Choose JPEG Fine and Single Shooting. In Sony Remote turn off Display preview in Viewer under Tools → Settings → Preview. Choose Sony USB folder, then press the physical shutter. Linux also supports direct USB.",
+            "Click Camera to match Remote’s window and save folder. Use USB PC Remote mode, JPEG Fine and Single Shooting. When listening, press the camera shutter once. This step is already armed.",
         )
-        self.cam = label(h.camera.text())
+        self.cam = label(h.camera_status)
+        self.cam.setWordWrap(True)
         h.cam.status.connect(self.cam.setText)
-        if sys.platform == "win32":
-            row(p, self.cam, button("Shutter settings", h.key_dialog))
-        else:
-            p.addWidget(self.cam)
         row(
             p,
-            button("USB", h.usb),
-            button("Sony USB folder", h.watch),
-            button("Disconnect", h.cam.stop.set),
-            button("Arm capture", self.arm),
-            button("USB shutter", self.shutter),
+            self.cam,
+            button("Camera", h.camera_connection),
+            button("Shutter settings", h.key_dialog),
         )
+        row(p, button("Arm capture", self.arm), button("Test shutter", self.shutter))
         self.view = View()
         self.base = None
         self.graphic = None
@@ -217,13 +211,13 @@ class Setup(QDialog):
         p.addWidget(self.approve)
         p = page(
             "Choose printers",
-            "Each selected printer receives one test image with color patches. Check actual edge coverage.",
+            "Select separate Windows queues and check their ports. Use the same paper and size, Standard quality and borderless color on each. The next print action sends one target per selected printer.",
         )
         self.loaded = QCheckBox("Both printers and driver presets match this stock")
         p.addWidget(self.loaded)
-        self.queues = QListWidget()
-        self.queues.setSelectionMode(QAbstractItemView.MultiSelection)
+        self.queues = PrinterList()
         p.addWidget(self.queues)
+        p.addWidget(self.queues.detail)
         row(
             p,
             button("System printers", lambda: h.preferences()),
@@ -267,7 +261,20 @@ class Setup(QDialog):
         p.addWidget(button("Run final checks and start shoot", self.finish, True))
         from assistance import guide
 
-        box.addWidget(button("Help • F1", lambda: guide("Shoot setup")))
+        box.addWidget(
+            button(
+                "Help • F1",
+                lambda: guide(
+                    [
+                        "Shoot setup",
+                        "Camera connection",
+                        "Paper",
+                        "Color matching",
+                        "Shoot setup",
+                    ][self.pages.currentIndex()]
+                ),
+            )
+        )
         self.output.currentIndexChanged.connect(self.change_output)
         self.change_output()
 
@@ -470,18 +477,32 @@ class Setup(QDialog):
         def ready(shot):
             self.shot = shot
             self.advance(self.queue_prompt + " Inspect paper and quality settings.")
+            self.discover()
 
         self.task(render, ready)
 
     def discover(self):
-        def fill(names):
-            self.queues.clear()
-            self.queues.addItems(names)
-            self.message.setText(self.queue_prompt)
+        selected = (
+            {i.text() for i in self.queues.selectedItems()}
+            if self.queues.count()
+            else set(self.h.preset["pool"])
+        )
 
-        self.task(printers.names, fill)
+        def fill(devices):
+            self.queues.populate(devices, selected)
+            self.loaded.setChecked(False)
+            self.message.setText(
+                self.queue_prompt
+                if devices
+                else "Open System printers to install a queue, then discover again."
+            )
+
+        self.task(printers.connections, fill)
 
     def targets(self):
+        if issue := self.queues.duplicate_port():
+            self.message.setText(issue)
+            return
         if not self.loaded.isChecked():
             self.message.setText("Check the loaded stock and each driver preset first.")
             return
@@ -631,9 +652,8 @@ class Setup(QDialog):
                 h.site.setText(self.o["site"])
                 h.user.setText(self.o["user"])
             h.password.setText(self.pw)
-            h.pool.clear()
-            h.pool.addItems(self.names)
-            h.pool.selectAll()
+            h.discovery += 1
+            h.pool.populate(self.queues.devices, self.names)
             h.output.setCurrentIndex(output_mode(self.o))
             h.preset.update(
                 {

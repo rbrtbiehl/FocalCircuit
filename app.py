@@ -9,7 +9,6 @@ from threading import Event
 
 from PIL import Image
 from PySide6.QtCore import (
-    QItemSelectionModel,
     QLockFile,
     QSize,
     Qt,
@@ -26,14 +25,12 @@ from PySide6.QtGui import (
     QShortcut,
 )
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QAbstractSpinBox,
     QApplication,
     QCheckBox,
     QComboBox,
     QDialog,
     QFileDialog,
-    QGridLayout,
     QHBoxLayout,
     QInputDialog,
     QKeySequenceEdit,
@@ -58,6 +55,7 @@ import portrait
 import printers
 from assistance import TIPS, Context, guide
 from camera import Camera
+from connections import CameraConnection, PrinterList
 from sony_windows import DEFAULT_HOLD_MS, MAX_HOLD_MS, pin_station, send_shortcut
 from station import (
     OUTPUT_LABELS,
@@ -69,6 +67,7 @@ from station import (
     basename,
     output_mode,
 )
+from updates import VERSION, display, open_updates
 
 BASE = Path(__file__).resolve().parent
 DEFAULT = {
@@ -94,7 +93,7 @@ DEFAULT = {
     "user": "",
 }
 STYLE = """
-QWidget {background:#101321;color:#f4f6fc;font:14px "Segoe UI","Ubuntu Sans"; }
+QWidget {background:#101321;color:#f4f6fc;font:14px "Segoe UI",sans-serif; }
 QLabel#heading{font-size:20px;font-weight:600}
 QLabel#muted{color:#bbc3dc;font-size:13px}
 QPushButton,QLineEdit,QSpinBox,QComboBox,QListWidget,QTabBar::tab{background:#242b46;border:1px solid #36405e;border-radius:7px;padding:8px}
@@ -191,7 +190,7 @@ class Window(QMainWindow):
     def __init__(self, root):
         super().__init__()
         self.setWindowTitle(
-            "FocalCircuit   •   Alpha 6   /   Event station   (0.1.0-alpha.6)"
+            f"FocalCircuit   •   {display(VERSION)}   /   Windows event station"
         )
         self.setWindowIcon(QIcon(str(BASE / "icon.svg")))
         screen = self.screen().availableGeometry()
@@ -220,8 +219,6 @@ class Window(QMainWindow):
         self.cam = Camera()
         self.cam.image.connect(self.receive)
         self.cam.warning.connect(self.camera_message)
-        self.cam.frame.connect(self.frame)
-        self.cam.controls.connect(self.settings_camera)
         main = QWidget()
         station_scroll = QScrollArea()
         station_scroll.setWidgetResizable(True)
@@ -231,10 +228,8 @@ class Window(QMainWindow):
         box.setContentsMargins(20, 16, 20, 14)
         logo = QLabel()
         logo.setPixmap(QIcon(str(BASE / "logo.svg")).pixmap(189, 46))
-        self.camera = label("Camera disconnected")
-        self.camera.setMaximumWidth(215)
-        self.camera.setWordWrap(True)
-        self.cam.status.connect(self.camera.setText)
+        self.camera_status = "Camera disconnected"
+        self.camera = button("Camera", self.camera_connection)
         self.trigger = button("Shutter", self.release, True)
         self.trigger.setMinimumWidth(140)
         self.shutter_shortcut = QShortcut(self)
@@ -247,23 +242,17 @@ class Window(QMainWindow):
         if type(self.hold_ms) is not int or not 0 <= self.hold_ms <= MAX_HOLD_MS:
             self.hold_ms = DEFAULT_HOLD_MS
         self.set_key(self.preset.get("hotkey", "F8"), False)
-        self.live = button("Live view", self.toggle)
-        self.live.setCheckable(True)
+        self.live = button("Live view", self.show_remote)
         self.preview_method = 0
-        if sys.platform == "win32":
-            self.live.setToolTip(
-                "Preview Sony Imaging Edge Remote. Keep the Remote window open and restored."
-            )
         row(
             box,
             logo,
             self.camera,
-            button("USB", self.usb),
-            button("Sony USB folder", self.watch),
-            button("Disconnect", self.cam.stop.set),
             self.live,
             self.trigger,
             button("Import JPEG", self.browse),
+            button("Setup tips", lambda: guide("Windows setup")),
+            button("Updates", lambda: open_updates(self)),
         )
         self.wizard = None
         self.ready = label("Setup not verified")
@@ -271,8 +260,6 @@ class Window(QMainWindow):
         self.pause.setCheckable(True)
         self.keep_on_top = QCheckBox("Keep on top")
         self.keep_on_top.setToolTip(TIPS["Keep on top"])
-        if sys.platform != "win32":
-            self.keep_on_top.hide()
         self.keep_on_top.clicked.connect(self.change_pin)
         self.pin_suspended = False
         self.pin_return = QTimer(self)
@@ -291,10 +278,6 @@ class Window(QMainWindow):
             self.keep_on_top,
             button("Help • F1", guide),
         )
-        self.controls = QWidget()
-        self.camera_row = QGridLayout(self.controls)
-        self.controls.hide()
-        box.addWidget(self.controls)
         body = QHBoxLayout()
         body.setSpacing(18)
         box.addLayout(body, 1)
@@ -314,7 +297,9 @@ class Window(QMainWindow):
         self.view = View()
         self.view.drag.connect(self.drag)
         left.addWidget(self.view, 1)
-        self.note = label("Ready • Originals stay on this device")
+        self.note = label(
+            "First time? Open Setup tips, then Camera. Test mode saves files locally."
+        )
         self.note.setWordWrap(True)
         left.addWidget(self.note)
         self.jobs = QListWidget()
@@ -486,10 +471,12 @@ class Window(QMainWindow):
             lambda mode: self.wordpress.setVisible(mode == PUBLISH)
         )
         setup.addWidget(label("Select matching borderless queues"))
-        self.pool = QListWidget()
+        self.discovery = 0
+        self.pool = PrinterList()
         self.pool.setMinimumHeight(108)
-        self.pool.setSelectionMode(QAbstractItemView.MultiSelection)
         setup.addWidget(self.pool)
+        setup.addWidget(self.pool.detail)
+        setup.addWidget(button("Replace queue…", self.pool.replace_current))
         row(
             setup,
             button("Discover printers", self.discover),
@@ -533,7 +520,7 @@ class Window(QMainWindow):
         self.sync()
         self.refresh()
         self.next_job()
-        if sys.platform == "win32" and self.preset.get("keep_on_top") is True:
+        if self.preset.get("keep_on_top") is True:
             self.keep_on_top.setChecked(True)
 
     def showEvent(self, event):
@@ -630,10 +617,9 @@ class Window(QMainWindow):
         self.trigger.setText("●  Shutter   " + seq.toString(QKeySequence.NativeText))
         if hold_ms is not None:
             self.hold_ms = hold_ms
-        if sys.platform == "win32":
-            self.trigger.setToolTip(
-                f"Sony Remote • hold 1 for {self.hold_ms} ms. Use Single Shooting. Adjust in Hotkey."
-            )
+        self.trigger.setToolTip(
+            f"Sony Remote • hold 1 for {self.hold_ms} ms. Use Single Shooting. Adjust in Hotkey."
+        )
         if save:
             self.preset["hotkey"] = seq.toString(QKeySequence.PortableText)
             self.preset["sony_hold_ms"] = self.hold_ms
@@ -647,29 +633,27 @@ class Window(QMainWindow):
         edit = QKeySequenceEdit(self.shutter_shortcut.key())
         edit.setMaximumSequenceLength(1)
         layout.addWidget(edit)
-        hold = None
-        if sys.platform == "win32":
-            hold = QSpinBox()
-            hold.setObjectName("sonyHold")
-            hold.setRange(0, MAX_HOLD_MS)
-            hold.setSingleStep(100)
-            hold.setSuffix(" ms")
-            hold.setSpecialValueText("Quick tap")
-            hold.setValue(self.hold_ms)
-            row(layout, label("Sony autofocus hold"), hold)
-            help_text = label(
-                "Set Drive Mode to Single Shooting. One click holds 1 in Sony Remote. "
-                "Start at 800 ms and increase if focus needs longer. Quick tap works for pre-focused shots. "
-                "This does not change the physical shutter."
-            )
-            help_text.setWordWrap(True)
-            layout.addWidget(help_text)
+        hold = QSpinBox()
+        hold.setObjectName("sonyHold")
+        hold.setRange(0, MAX_HOLD_MS)
+        hold.setSingleStep(100)
+        hold.setSuffix(" ms")
+        hold.setSpecialValueText("Quick tap")
+        hold.setValue(self.hold_ms)
+        row(layout, label("Sony autofocus hold"), hold)
+        help_text = label(
+            "Set Drive Mode to Single Shooting. One click holds 1 in Sony Remote. "
+            "Start at 800 ms and increase if focus needs longer. Quick tap works for pre-focused shots. "
+            "This does not change the physical shutter."
+        )
+        help_text.setWordWrap(True)
+        layout.addWidget(help_text)
 
         def save():
             try:
                 self.set_key(
                     edit.keySequence().toString(QKeySequence.PortableText),
-                    hold_ms=hold.value() if hold is not None else None,
+                    hold_ms=hold.value(),
                 )
             except ValueError as error:
                 QMessageBox.information(dlg, "Shortcut", str(error))
@@ -711,15 +695,8 @@ class Window(QMainWindow):
 
         message = self.camera_message
 
-        if not self.cam.connected or self.cam.stop.is_set():
-            message(
-                "Choose Sony USB folder and select Remote’s JPEG destination first."
-                if sys.platform == "win32"
-                else "Connect a USB camera first. Press F1 for setup help."
-            )
-            return
-        if self.cam.folder and sys.platform != "win32":
-            message("Use the camera shutter or switch to direct USB control.")
+        if not self.cam.connected or not self.cam.folder or self.cam.stop.is_set():
+            message("Open Camera and connect Remote’s JPEG destination first.")
             return
         token = Event()
         self.trigger_pending = token
@@ -732,86 +709,35 @@ class Window(QMainWindow):
                 self.end_trigger()
                 message(reason)
 
-        QTimer.singleShot(12000 + (self.hold_ms if self.cam.folder else 0), timeout)
-        message("Waiting for the camera JPEG…")
-        if self.cam.folder:
-            owner = int((self.remote_view or self.wizard or self).winId())
-            hold_ms = self.hold_ms
-            self.sony_busy = True
-            message(f"Sony shutter • {hold_ms} ms • waiting for JPEG…")
+        QTimer.singleShot(12000 + self.hold_ms, timeout)
+        target = self.cam.target
+        owner = int((self.remote_view or self.wizard or self).winId())
+        hold_ms = self.hold_ms
+        self.sony_busy = True
+        message(f"Sony shutter • {hold_ms} ms • waiting for JPEG…")
 
-            def finished(error=None):
-                self.sony_busy = False
-                if error is not None:
-                    timeout("Sony Remote • " + str(error)[:170])
-                self.trigger.setEnabled(self.trigger_pending is None)
+        def finished(error=None):
+            self.sony_busy = False
+            if error is not None:
+                timeout("Sony Remote • " + str(error)[:170])
+            self.trigger.setEnabled(self.trigger_pending is None)
 
-            self.run(
-                lambda: send_shortcut(
-                    "photo",
-                    owner,
-                    hold_ms=hold_ms,
-                    cancelled=lambda: token.is_set() or self.cam.stop.is_set(),
-                ),
-                lambda _: finished(),
-                finished,
-            )
-        else:
-            self.cam.commands.put("capture")
-
-    def usb(self):
-        if sys.platform == "win32":
-            self.watch()
-        else:
-            self.cam.start()
-
-    def watch(self):
-        if self.cam.thread and self.cam.thread.is_alive():
-            self.camera_message(
-                f"Already connected to {self.cam.folder or 'USB'}. Disconnect before changing folders."
-            )
-            return
-        path = QFileDialog.getExistingDirectory(
-            self, "Select the Sony USB tether output folder • new JPEGs only"
-        )
-        if not path:
-            return
-        if Path(path).resolve().is_relative_to(self.root.resolve()):
-            QMessageBox.warning(
-                self,
-                "Choose a separate folder",
-                "Keep the Sony USB transfer folder outside Pictures/FocalCircuit.",
-            )
-            return
-        self.cam.start(path)
-        self.camera_message(
-            "Waiting for new JPEGs in "
-            + path
-            + " • In Sony Remote, turn off Display preview in Viewer."
+        self.run(
+            lambda: send_shortcut(
+                "photo",
+                owner,
+                hold_ms=hold_ms,
+                selection=target,
+                cancelled=lambda: token.is_set() or self.cam.stop.is_set(),
+            ),
+            lambda _: finished(),
+            finished,
         )
 
-    def settings_camera(self, controls):
-        while self.camera_row.count():
-            self.camera_row.takeAt(0).widget().deleteLater()
-        for index, (key, (value, choices)) in enumerate(controls.items()):
-            c = combo(choices)
-            c.setCurrentText(value)
-            c.textActivated.connect(lambda v, k=key: self.cam.commands.put((k, v)))
-            self.camera_row.addWidget(label(key), index // 4, (index % 4) * 2)
-            self.camera_row.addWidget(c, index // 4, (index % 4) * 2 + 1)
-        self.controls.setVisible(bool(controls))
-
-    def toggle(self):
-        if sys.platform == "win32":
-            self.live.setChecked(False)
-            self.show_remote()
-            return
-        if not self.cam.connected or self.cam.folder:
-            self.live.setChecked(False)
-            self.note.setText(
-                "For live view, connect with USB on Linux. Folder mode provides JPEG review."
-            )
-        self.cam.live = self.live.isChecked()
+    def camera_connection(self):
+        dialog = CameraConnection(self)
+        dialog.exec()
+        dialog.deleteLater()
 
     def show_remote(self):
         from remote_preview import RemotePreview
@@ -825,13 +751,6 @@ class Window(QMainWindow):
         # Register the thumbnail only after Qt has a visible top-level HWND.
         dialog.show()
         dialog.start()
-
-    def frame(self, data):
-        if not self.current and self.cam.live:
-            try:
-                self.view.display(imaging.load(io.BytesIO(data), True))
-            except Exception:
-                self.note.setText("Cannot decode live view")
 
     def browse(self):
         paths, _ = QFileDialog.getOpenFileNames(
@@ -1265,32 +1184,44 @@ class Window(QMainWindow):
             self.camera_message("Open system printer settings • " + str(e)[:140])
 
     def discover(self, focus=None):
-        selected = (
-            {i.text() for i in self.pool.selectedItems()}
-            if self.pool.count()
-            else set(self.preset["pool"])
-        )
+        self.discovery += 1
+        generation = self.discovery
         self.note.setText("Checking installed printers…")
 
         def fill(values):
-            self.pool.clear()
-            self.pool.addItems(values)
-            for i in range(self.pool.count()):
-                item = self.pool.item(i)
-                if item.text() == focus:
-                    self.pool.setCurrentItem(item, QItemSelectionModel.NoUpdate)
-                    self.pool.scrollToItem(item)
-                item.setSelected(item.text() in selected)
+            if generation != self.discovery:
+                return
+            selected = (
+                {i.text() for i in self.pool.selectedItems()}
+                if self.pool.count()
+                else set(self.preset["pool"])
+            )
+            self.pool.populate(values, selected, focus)
+            if focus and focus not in values:
+                self.note.setText(
+                    f"{focus} missing. Choose a replacement or open System printers."
+                )
+                return
             self.note.setText(
-                "Select queues, check media and apply output settings. Choose Print only for real paper without WordPress."
+                "Check the port and driver, select your queues, check media and apply output settings."
                 if values
                 else "No printers found. Open System printers, install the driver and discover again."
             )
 
-        self.run(printers.names, fill)
+        def failed(exc):
+            if generation == self.discovery:
+                self.note.setText(
+                    "Check Windows Print Spooler and System printers • "
+                    + str(exc)[:160]
+                )
+
+        self.run(printers.connections, fill, failed)
 
     def check(self, wizard=None):
         queues = wizard.queues if wizard else self.pool
+        if issue := queues.duplicate_port():
+            self.camera_message(issue)
+            return
         pool = [i.text() for i in queues.selectedItems()]
         size = (wizard.size if wizard else self.size).currentText()
         if not pool:
@@ -1307,10 +1238,15 @@ class Window(QMainWindow):
             self.run(lambda: printers.check_queues(pool, size), self.note.setText)
 
     def camera_change(self, text):
+        self.camera_status = text
+        if text.startswith("USB folder"):
+            self.camera_message("Listening for new JPEGs • " + str(self.cam.folder))
         if text.startswith("Disconnected"):
             self.lights.last_shot = 0
             self.end_trigger()
             self.ready.setText("Check camera")
+            self.camera_message(text)
+        self.lights.refresh()
 
     def setup_shoot(self):
         from setup_shoot import Setup
@@ -1440,6 +1376,9 @@ class Window(QMainWindow):
             user=self.user.text() if mode != PRINT_ONLY else "",
             pool=[i.text() for i in self.pool.selectedItems()],
         )
+        if issue := self.pool.duplicate_port():
+            self.note.setText(issue)
+            return False
         if mode != TEST and not values["pool"]:
             self.note.setText("Discover and select a borderless printer first.")
             return False
@@ -1718,12 +1657,15 @@ def main():
         import os
 
         os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    elif sys.platform != "win32":
+        raise SystemExit("FocalCircuit 0.6.1 requires Windows x64.")
     app = QApplication(sys.argv)
     app.setStyleSheet(STYLE)
     context = Context(app)
     app.installEventFilter(context)
     if "--self-test" in sys.argv:
         import tempfile
+        from unittest.mock import patch
 
         with tempfile.TemporaryDirectory() as folder:
             window = Window(folder)
@@ -1734,9 +1676,26 @@ def main():
             assert "USB" in help_window.text.toPlainText()
             help_window.close()
             app.processEvents()
+            tips = Help(window, "Windows setup")
+            assert (
+                "Camera" in tips.text.toPlainText()
+                and "Print only" in tips.text.toPlainText()
+            )
+            tips.close()
+            with patch(
+                "sony_windows.remote_windows",
+                return_value=[(23, 52, "Synthetic Remote")],
+            ):
+                camera = CameraConnection(window)
+                assert camera.sources.currentData() == (23, 52)
+                camera.close()
+            window.pool.populate(
+                {"A": ("USB001", "Canon"), "B": ("USB002", "Canon")}, ["A", "B"], "B"
+            )
+            assert "USB002" in window.pool.detail.text()
+            window.pool.clear()
             if sys.platform == "win32":
                 import inspect
-                from unittest.mock import patch
 
                 import win32gui
                 import win32process
@@ -1762,12 +1721,6 @@ def main():
                     assert preview.view.photo.toImage().pixelColor(0, 0).red() == 120
                     preview.close()
                     assert window.remote_view is None
-            if sys.platform == "linux":
-                import gphoto2 as gp
-
-                abilities = gp.CameraAbilitiesList()
-                abilities.load()
-                assert any("Sony" in entry.model for entry in abilities)
             assert portrait.check(Image.new("RGB", (512, 512)))[0] == 0
             window.demo()
             deadline = time.monotonic() + 30
@@ -1786,7 +1739,7 @@ def main():
     root = Path.home() / "Pictures" / "FocalCircuit"
     root.mkdir(exist_ok=True, parents=True)
     lock = QLockFile(str(root / "station.lock"))
-    if not lock.tryLock(100):
+    if not lock.tryLock(30000 if "--after-update" in sys.argv else 100):
         QMessageBox.warning(
             None, "FocalCircuit", "Another station is running or the folder is locked."
         )

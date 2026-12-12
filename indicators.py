@@ -28,7 +28,11 @@ class Indicators(QWidget):
 
     def light(self, key, state, text, tip):
         if key not in self.fields:
-            if key.startswith("queue-"):
+            if key == "cam":
+                w = QPushButton()
+                w.setCursor(Qt.PointingHandCursor)
+                w.clicked.connect(lambda: self.h.camera_connection())
+            elif key.startswith("queue-"):
                 w = QPushButton()
                 w.setCursor(Qt.PointingHandCursor)
                 w.clicked.connect(
@@ -44,6 +48,8 @@ class Indicators(QWidget):
         if key.startswith("queue-"):
             text = text.replace("&", "&&")
             tip += " Click to configure printers."
+        if key == "cam":
+            tip += " Click to choose the Sony Remote window and JPEG folder."
         w.setText("●  " + text)
         w.setToolTip(tip)
         color = {
@@ -81,18 +87,19 @@ class Indicators(QWidget):
                 "Camera offline",
                 "Connect the USB cable and check PC Remote mode.",
             )
-        elif h.cam.folder:
+        else:
             recent = self.last_shot and time.monotonic() - self.last_shot < 30
             self.light(
                 "cam",
                 "ok" if recent else "warn",
-                "USB transfer • recent" if recent else "USB folder • listening",
-                "A file arrived in the last 30 seconds."
-                if recent
-                else "Confirm the USB connection in Sony Remote. A folder listener cannot sense the cable.",
+                "Camera • recent USB photo" if recent else "Camera • USB listening",
+                str(h.cam.folder or "")
+                + (
+                    " • New JPEG received in the last 30 seconds."
+                    if recent
+                    else " • Check USB in Remote. Listening alone cannot verify the cable."
+                ),
             )
-        else:
-            self.light("cam", "ok", "Camera • USB", h.camera.text())
         pool = tuple(h.preset.get("pool", []))
         size = h.preset["size"]
         maintenance = h.station.service()

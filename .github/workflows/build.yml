@@ -1,77 +1,106 @@
-name: Station qualification
+name: Windows station qualification
 on: [push, workflow_dispatch]
 permissions:
   contents: read
+env:
+  TAG: v0.6.1-beta.1
+  DIRECTORY: FocalCircuit-0.6.1-Beta1
+  PACKAGE: FocalCircuit-Windows-x64-0.6.1-Beta1.zip
+  PYTHONUTF8: '1'
 jobs:
   portable:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libcups2-dev libegl1 libgles2 libgl1-mesa-dri libxkbcommon0 libopengl0 libgl1 libxcb-cursor0
+          architecture: x64
       - run: python -m pip install -r requirements.txt zxing-cpp pyinstaller
-      - if: runner.os == 'Windows'
-        run: "python -m pip install --no-deps --only-binary=:all: -r windows-preview.txt"
+      - run: "python -m pip install --no-deps --only-binary=:all: -r windows-preview.txt"
       - run: python model.py
       - run: python -m unittest -v
       - run: python build.py
-      - run: python -c "import subprocess,sys; subprocess.run(['dist/FocalCircuit/FocalCircuit' + ('.exe' if sys.platform == 'win32' else ''),'--self-test'], check=True, timeout=90)"
-      - if: runner.os == 'Linux'
-        run: tar -C dist -czf FocalCircuit-linux-x64.tar.gz FocalCircuit
+      - name: Exercise the Windows executable
+        run: python -c "import subprocess; subprocess.run(['dist/FocalCircuit/FocalCircuit.exe','--self-test'],check=True,timeout=90)"
+      - name: Package the Windows app, setup guide and field tests
+        shell: python
+        run: |
+          import hashlib, os, zipfile
+          from pathlib import Path
+          root = Path('dist/FocalCircuit')
+          package = Path(os.environ['PACKAGE'])
+          folder = os.environ['DIRECTORY']
+          assert (root / 'FocalCircuit.exe').is_file()
+          assert (root / '_internal' / 'GUIDE.md').is_file()
+          with zipfile.ZipFile(package, 'w', zipfile.ZIP_DEFLATED, compresslevel=4) as z:
+              for path in root.rglob('*'):
+                  if path.is_file():
+                      z.write(path, folder + '/' + path.relative_to(root).as_posix())
+              for name in ['GUIDE.md', 'PREINSTALL.md', 'QUALIFICATION.md', 'TESTER.md']:
+                  z.write(name)
+          with package.open('rb') as stream:
+              digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+          Path('SHA256SUMS').write_bytes(f'{digest}  {package.name}\n'.encode('ascii'))
+      - name: Verify updater compatibility and launch the unpacked app
+        shell: python
+        run: |
+          import os, sys, threading, subprocess, tempfile
+          from pathlib import Path
+          sys.path.insert(0, str(Path.cwd()))
+          import updates
+          package = Path(os.environ['PACKAGE'])
+          digest = Path('SHA256SUMS').read_text().split()[0]
+          release = updates.Release(updates.VERSION, digest, package.stat().st_size)
+          assert os.environ['TAG'] == 'v' + release.version
+          assert release.filename == package.name
+          with tempfile.TemporaryDirectory() as scratch:
+              dest = Path(scratch) / release.folder
+              updates.unpack(package, release, dest, threading.Event())
+              subprocess.run([str(dest / 'FocalCircuit.exe'), '--self-test'], check=True, timeout=90)
       - uses: actions/upload-artifact@v4
         with:
-          name: FocalCircuit-${{ matrix.os }}
+          name: FocalCircuit-Windows
           if-no-files-found: error
+          compression-level: 0
           path: |
-            ${{ runner.os == 'Linux' && 'FocalCircuit-linux-x64.tar.gz' || 'dist/FocalCircuit/' }}
-            GUIDE.md
-            QUALIFICATION.md
+            ${{ env.PACKAGE }}
+            SHA256SUMS
   testers:
     needs: portable
     if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[tester-release]')
-    runs-on: ubuntu-24.04
+    runs-on: windows-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          path: packages
-      - name: Prepare private tester archives
-        run: |
-          set -eu
-          cp packages/FocalCircuit-ubuntu-24.04/FocalCircuit-linux-x64.tar.gz .
-          tar -xzf FocalCircuit-linux-x64.tar.gz
-          test -x FocalCircuit/FocalCircuit
-          tar -czf FocalCircuit-Linux-x64.tar.gz FocalCircuit GUIDE.md QUALIFICATION.md TESTER.md
-          cp -r packages/FocalCircuit-windows-latest/dist/FocalCircuit windows-stage
-          test -f windows-stage/FocalCircuit.exe
-          mkdir win
-          mv windows-stage win/FocalCircuit-Alpha6
-          cp GUIDE.md QUALIFICATION.md TESTER.md win/
-          (cd win && zip -qr ../FocalCircuit-Windows-x64-Alpha6.zip .)
-          unzip -tq FocalCircuit-Windows-x64-Alpha6.zip
-          sha256sum FocalCircuit-Linux-x64.tar.gz FocalCircuit-Windows-x64-Alpha6.zip > SHA256SUMS
-      - name: Publish tester prerelease
+          name: FocalCircuit-Windows
+      - name: Publish Windows tester prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create v0.1.0-alpha.6 FocalCircuit-Linux-x64.tar.gz FocalCircuit-Windows-x64-Alpha6.zip SHA256SUMS --prerelease --target "$GITHUB_SHA" --title "FocalCircuit 0.1.0-alpha.6 • Keep FocalCircuit on top during Sony capture" --notes-file TESTER.md
-      - name: Verify published Windows download
+        run: gh release create $env:TAG $env:PACKAGE SHA256SUMS --prerelease --target $env:GITHUB_SHA --title "FocalCircuit 0.6.1 • Beta 1 for Windows" --notes-file TESTER.md
+      - name: Download published app
         env:
           GH_TOKEN: ${{ github.token }}
+        run: gh release download $env:TAG -D verify -p $env:PACKAGE -p SHA256SUMS
+      - name: Verify published ZIP, checksum and executable
+        shell: python
         run: |
-          set -eu
-          gh release download v0.1.0-alpha.6 -D verify -p FocalCircuit-Windows-x64-Alpha6.zip -p SHA256SUMS
-          cd verify
-          sha256sum -c --ignore-missing SHA256SUMS
-          unzip -tq FocalCircuit-Windows-x64-Alpha6.zip
-          unzip -Z1 FocalCircuit-Windows-x64-Alpha6.zip | grep -Fx FocalCircuit-Alpha6/FocalCircuit.exe
-          cat SHA256SUMS
+          import hashlib, os, zipfile
+          from pathlib import Path
+          package = Path('verify') / os.environ['PACKAGE']
+          with package.open('rb') as stream:
+              digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+          expected = Path('SHA256SUMS').read_bytes()
+          assert expected == (package.parent / 'SHA256SUMS').read_bytes()
+          assert expected.decode().split() == [digest, package.name]
+          with zipfile.ZipFile(package) as z:
+              assert z.testzip() is None
+              assert os.environ['DIRECTORY'] + '/FocalCircuit.exe' in z.namelist()
+              assert z.read('GUIDE.md') == Path('GUIDE.md').read_bytes()
+          print('Verified', package.name, digest)

@@ -13,6 +13,7 @@ class RemotePreview(QDialog):
 
         super().__init__(host)
         self.host = host
+        self.target = host.cam.target
         self.setWindowTitle("FocalCircuit   /   Live view   •   Sony Remote")
         screen = host.screen().availableGeometry()
         self.resize(min(910, screen.width() - 24), min(635, screen.height() - 48))
@@ -100,11 +101,11 @@ class RemotePreview(QDialog):
         try:
             if method == 1:
                 self.status.setText("Window capture • waiting for frames")
-                self.backend = WindowFrames()
+                self.backend = WindowFrames(self.target)
                 self.clock.start(50)
             else:
                 self.view.clear()
-                self.backend = Mirror(int(self.winId()))
+                self.backend = Mirror(int(self.winId()), self.target)
                 self.status.setText("Windows thumbnail • check motion")
                 self.message.setText(
                     self.fallback_reason
@@ -156,7 +157,7 @@ class RemotePreview(QDialog):
 
     def bring_forward(self):
         try:
-            self.host.open_external(show_sony)
+            self.host.open_external(show_sony, self.target)
             self.message.setText(
                 "Check for motion in Sony Remote. Return here and click Reconnect."
             )
@@ -173,7 +174,7 @@ class RemotePreview(QDialog):
                 self.feed.setEnabled(True)
 
         self.host.run(
-            lambda: send_shortcut("live", owner),
+            lambda: send_shortcut("live", owner, selection=self.target),
             lambda _: finished(
                 "Ctrl+L sent. Check for a moving picture in Sony Remote."
             ),

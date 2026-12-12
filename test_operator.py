@@ -13,6 +13,7 @@ import printers
 import sony_windows as sony
 from app import QApplication, Window
 from camera import Camera
+from connections import CameraConnection
 from gallery import Gallery
 from test_station import jpeg
 
@@ -78,7 +79,13 @@ class DesktopTests(unittest.TestCase):
     def test_printer_light_and_preferences(self):
         h = self.h
         with (
-            patch("printers.names", return_value=["Canon A", "Canon B"]),
+            patch(
+                "printers.connections",
+                return_value={
+                    "Canon A": ("USB001", "Canon"),
+                    "Canon B": ("USB002", "Canon"),
+                },
+            ),
             patch("printers.open_preferences") as open_settings,
         ):
             h.lights.fields["queue-empty"].click()
@@ -97,10 +104,137 @@ class DesktopTests(unittest.TestCase):
                 h.lights.fields["queue-1"].click()
                 self.wait(lambda: h.pool.currentRow() == 1)
                 self.assertEqual(len(h.pool.selectedItems()), 2)
+                self.assertIn("USB002", h.pool.detail.text())
+
+    def test_camera_light_and_button_open_same_panel(self):
+        h = self.h
+        with patch("app.CameraConnection") as panel:
+            h.camera.click()
+            h.lights.fields["cam"].click()
+            self.assertEqual(panel.call_count, 2)
+            self.assertEqual(panel.return_value.exec.call_count, 2)
+            panel.assert_called_with(h)
+
+    def test_camera_route_disconnect_switch_and_restore_last_folder(self):
+        h = self.h
+        with (
+            tempfile.TemporaryDirectory() as one,
+            tempfile.TemporaryDirectory() as two,
+            patch(
+                "sony_windows.remote_windows",
+                return_value=[(11, 33, "Sony A"), (22, 44, "Sony B")],
+            ),
+            patch("sony_windows.show_sony") as show,
+            patch("remote_preview.WindowFrames") as frames,
+            patch("app.send_shortcut") as send,
+        ):
+            frames.return_value.poll.return_value = None
+            panel = CameraConnection(h)
+            panel.path.setText(str(h.root))
+            panel.connect_button.click()
+            self.assertIn("archive", panel.message.text())
+            self.assertFalse(h.cam.connected)
+            panel.path.setText(one)
+            panel.connect_button.click()
+            self.assertIn("Select one", panel.message.text())
+            panel.sources.setCurrentIndex(2)
+            panel.show_source()
+            show.assert_called_once_with((22, 44))
+            panel.connect_button.click()
+            self.wait(lambda: h.cam.connected)
+            try:
+                self.assertEqual(h.cam.target, (22, 44))
+                h.live.click()
+                frames.assert_called_with((22, 44))
+                h.release()
+                self.wait(lambda: send.called)
+                self.assertEqual(send.call_args.kwargs["selection"], (22, 44))
+                other = CameraConnection(h)
+                self.assertFalse(other.connect_button.isEnabled())
+                other.disconnect_button.click()
+                self.assertFalse(h.cam.stop.is_set())
+                self.wait(lambda: not h.sony_busy)
+                h.end_trigger()
+                other.disconnect_button.click()
+                self.wait(
+                    lambda: (
+                        not h.cam.thread.is_alive() and other.connect_button.isEnabled()
+                    )
+                )
+                self.assertIsNone(h.remote_view)
+                other.path.setText(two)
+                other.sources.setCurrentIndex(1)
+                other.connect_button.click()
+                self.wait(lambda: h.cam.connected)
+                self.assertEqual(h.cam.target, (11, 33))
+                self.assertEqual(Path(h.cam.folder), Path(two).resolve())
+                self.assertEqual(other.saved.read_text(), str(Path(two).resolve()))
+            finally:
+                h.cam.stop.set()
+                h.cam.thread.join(3)
+                self.app.processEvents()
+            h.cam.folder = None
+            again = CameraConnection(h)
+            self.assertEqual(again.path.text(), str(Path(two).resolve()))
+            self.assertFalse(h.cam.connected)
+
+    def test_replace_queue_preserves_other_printer_and_queued_work(self):
+        h = self.h
+        devices = {
+            name: (f"USB00{i}", "Canon") for i, name in enumerate(("A", "B", "C"), 1)
+        }
+        h.preset["pool"] = ["A", "B"]
+        h.pool.populate(devices, h.preset["pool"], "B")
+        queued = h.station.ingest(jpeg(), dict(h.preset, test=False, print_only=True))
+        h.station.save(queued, "Render")
+        choice = h.pool.item(2).toolTip()
+        with patch("connections.QInputDialog.getItem", return_value=(choice, True)):
+            h.pool.replace_current()
+        self.assertEqual({i.text() for i in h.pool.selectedItems()}, {"A", "C"})
+        self.assertEqual(h.preset["pool"], ["A", "B"])
+        with patch.object(h.lights, "refresh"):
+            self.assertTrue(h.configure())
+        self.assertEqual(set(h.preset["pool"]), {"A", "C"})
+        self.assertEqual(h.station.rows()[0]["options"]["pool"], ["A", "B"])
+
+    def test_duplicate_usb_port_is_rejected(self):
+        h = self.h
+        h.pool.populate(
+            {"A": ("USB001", "Canon"), "Copy": ("usb001", "Canon")}, ["A", "Copy"]
+        )
+        self.assertFalse(h.configure())
+        self.assertIn("USB001", h.note.text())
+        self.assertFalse(h.preset["pool"])
+
+    def test_verified_target_must_match_window_and_process(self):
+        with patch(
+            "sony_windows.remote_windows",
+            return_value=[(1, 33, "Camera 1"), (2, 44, "Camera 2")],
+        ):
+            with self.assertRaisesRegex(ValueError, "Select one"):
+                sony.remote_window()
+            self.assertEqual(sony.remote_window((2, 44)), 2)
+            with self.assertRaisesRegex(ValueError, "closed or changed"):
+                sony.remote_window((2, 55))
+
+    def test_windows_queue_info(self):
+        spooler = Mock(PRINTER_ENUM_LOCAL=2, PRINTER_ENUM_CONNECTIONS=4)
+        spooler.EnumPrinters.return_value = [
+            {
+                "pPrinterName": "Canon",
+                "pPortName": "USB003",
+                "pDriverName": "Canon driver",
+            }
+        ]
+        with patch.dict(sys.modules, {"win32print": spooler}):
+            self.assertEqual(
+                printers.connections(), {"Canon": ("USB003", "Canon driver")}
+            )
+        spooler.EnumPrinters.assert_called_once_with(6, None, 2)
 
     def test_windows_live_button_opens_preview_with_or_without_a_folder(self):
         h = self.h
-        self.assertIn("Alpha 6", h.windowTitle())
+        self.assertIn("0.6.1 • Beta 1", h.windowTitle())
         with (
             patch("remote_preview.WindowFrames") as frames,
             patch("remote_preview.Mirror") as mirror,
@@ -148,7 +282,7 @@ class DesktopTests(unittest.TestCase):
             self.assertFalse(d.clock.isActive())
             buttons = {b.text(): b for b in d.findChildren(QPushButton)}
             buttons["Show Remote"].click()
-            show.assert_called_once_with()
+            show.assert_called_once_with(None)
             frames.side_effect = None
             frames.return_value.poll.return_value = None
             buttons["Reconnect"].click()
@@ -379,6 +513,9 @@ class WindowsPreviewTests(unittest.TestCase):
             self.gui.EnableWindow(self.source, False)
             with self.assertRaisesRegex(ValueError, "busy"):
                 sony.remote_window()
+
+    def test_native_print_queue_enumeration(self):
+        self.assertIsInstance(printers.connections(), dict)
 
     def test_native_pin_during_preview_preserves_focus_and_source(self):
         import win32con

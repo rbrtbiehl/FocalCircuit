@@ -3,6 +3,9 @@
 import os
 import sys
 
+if sys.platform != "win32":
+    raise SystemExit("Build FocalCircuit on 64-bit Windows using Python 3.12.")
+
 os.environ["MPLBACKEND"] = "Agg"
 
 from PyInstaller.__main__ import run
@@ -23,15 +26,5 @@ args = [
     "--exclude-module=IPython",
     "--exclude-module=tkinter",
 ]
-if sys.platform == "win32":
-    args += ["--copy-metadata=windows-capture"]
-if sys.platform == "linux":
-    from pathlib import Path
-
-    import gphoto2
-
-    args += ["--collect-all=gphoto2"]
-    for directory in ("camlibs", "iolibs"):
-        location = Path(gphoto2.__file__).parent / "libgphoto2" / directory
-        args.append(f"--add-binary={location}/*.so:gphoto2/libgphoto2/{directory}")
+args += ["--copy-metadata=windows-capture"]
 run(args + ["app.py"])

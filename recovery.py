@@ -1,7 +1,6 @@
 """Guided operator actions. A route never cancels or moves a submitted OS job."""
 
 import json
-import sys
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
@@ -136,11 +135,7 @@ class Recovery(QDialog):
         return next((j for j in self.st.rows() if j["id"] == self.ids[i]), None)
 
     def maintenance(self):
-        url = (
-            "ms-settings:printers"
-            if sys.platform == "win32"
-            else "http://localhost:631/printers/"
-        )
+        url = "ms-settings:printers"
         if not self.h.open_external(QDesktopServices.openUrl, QUrl(url)):
             self.info.setText(
                 "Open your OS printer settings or Canon maintenance utility."

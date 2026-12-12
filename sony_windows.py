@@ -24,7 +24,8 @@ def is_remote(executable):
     )
 
 
-def remote_window():
+def remote_windows():
+    """Return verified Remote windows with their current process IDs and titles."""
     import pywintypes
     import win32api
     import win32gui
@@ -69,7 +70,7 @@ def remote_window():
             )  # GW_OWNER can legitimately return NULL.
             if owner and win32gui.IsWindowVisible(owner):
                 return
-            matches.append(hwnd)
+            matches.append((hwnd, pid, win32gui.GetWindowText(hwnd)))
         except pywintypes.error:
             return
 
@@ -86,18 +87,30 @@ def remote_window():
         raise ValueError(
             "Sony Remote window not detected. Connect the camera in Remote, restore the window and run both apps normally."
         )
+    return matches
+
+
+def remote_window(target=None):
+    matches = remote_windows()
+    if target is not None:
+        for hwnd, pid, _ in matches:
+            if (hwnd, pid) == target:
+                return hwnd
+        raise ValueError(
+            "The selected Sony Remote window closed or changed. Choose Camera and reconnect."
+        )
     if len(matches) > 1:
         raise ValueError(
-            f"Found {len(matches)} Sony Remote windows. Leave one camera window open, then retry."
+            f"Found {len(matches)} Sony Remote windows. Select one in Camera or leave only one open."
         )
-    return matches[0]
+    return matches[0][0]
 
 
-def show_sony():
+def show_sony(target=None):
     """Explicit operator fallback. Leave the current feed state alone."""
     import win32gui
 
-    hwnd = remote_window()
+    hwnd = remote_window(target)
     if win32gui.IsIconic(hwnd):
         win32gui.ShowWindow(hwnd, 9)
     win32gui.SetForegroundWindow(hwnd)
@@ -177,7 +190,9 @@ def _hold_photo(user, inputs, hold_ms, focused, cancelled):
             )
 
 
-def send_shortcut(command, owner, *, hold_ms=DEFAULT_HOLD_MS, cancelled=lambda: False):
+def send_shortcut(
+    command, owner, *, hold_ms=DEFAULT_HOLD_MS, cancelled=lambda: False, selection=None
+):
     """Reject overlapping commands instead of queuing a second exposure."""
     if type(hold_ms) is not int or not 0 <= hold_ms <= MAX_HOLD_MS:
         raise ValueError("Shutter hold must be between 0 and 3000 ms.")
@@ -185,17 +200,17 @@ def send_shortcut(command, owner, *, hold_ms=DEFAULT_HOLD_MS, cancelled=lambda: 
         raise RuntimeError("Wait for the current Sony command to finish.")
     try:
         if not cancelled():
-            _send(command, owner, hold_ms, cancelled)
+            _send(command, owner, hold_ms, cancelled, selection)
     finally:
         _sending.release()
 
 
-def _send(command, owner, hold_ms, cancelled):
+def _send(command, owner, hold_ms, cancelled, selection):
     import win32api
     import win32gui
 
     inputs = shortcut_inputs(command)
-    target = remote_window()
+    target = remote_window(selection)
     user = ct.WinDLL("user32", use_last_error=True)
     if not owner or win32gui.GetForegroundWindow() != owner:
         raise RuntimeError("Keep FocalCircuit active and try the shortcut again.")
@@ -218,7 +233,10 @@ def _send(command, owner, hold_ms, cancelled):
             win32gui.ShowWindow(target, 9)
         win32gui.SetForegroundWindow(target)
         time.sleep(0.08)
-        if remote_window() != target or win32gui.GetForegroundWindow() != target:
+        if (
+            remote_window(selection) != target
+            or win32gui.GetForegroundWindow() != target
+        ):
             raise RuntimeError(
                 "Cannot activate Sony Remote. Use the camera shutter or Remote directly."
             )
@@ -276,10 +294,10 @@ def fit_rect(left, top, width, height, source_w, source_h, scale):
 class Mirror:
     """A DWM thumbnail displays just Remote's window in the local dialog."""
 
-    def __init__(self, destination):
+    def __init__(self, destination, selection=None):
         import win32gui
 
-        self.source = remote_window()
+        self.source = remote_window(selection)
         self.gui = win32gui
         self.api = ct.WinDLL("dwmapi")
         self.handle = wt.HANDLE()
@@ -317,10 +335,11 @@ class Mirror:
 class WindowFrames:
     """Read only the verified Remote HWND. Keep at most one live BGRA frame."""
 
-    def __init__(self):
+    def __init__(self, selection=None):
         import win32gui
 
-        self.source = remote_window()
+        self.selection = selection
+        self.source = remote_window(selection)
         if not self.source or win32gui.IsIconic(self.source):
             raise RuntimeError("Restore Sony Remote and leave its window open.")
         self.gui = win32gui
@@ -342,7 +361,7 @@ class WindowFrames:
 
             if self.stop.is_set():
                 return
-            if not self.source or remote_window() != self.source:
+            if not self.source or remote_window(self.selection) != self.source:
                 raise RuntimeError(
                     "Sony Remote changed windows. Reconnect the preview."
                 )
