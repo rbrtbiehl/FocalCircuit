@@ -1,10 +1,35 @@
 # FocalCircuit
 
-Windows x64 event photo station · 0.6.1 • Beta 1
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="logo.svg">
+  <img src="docs/brand/logo-light.svg" alt="FocalCircuit" width="310">
+</picture>
+
+**Capture. Print. Deliver.** Camera control, on-site printing, and QR delivery for event photographers.
+
+**Windows x64 portable beta · 0.6.1 • Beta 1**
 
 **[Download for Windows x64 (.zip)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.1/FocalCircuit-Windows-x64-0.6.1-Beta1.zip)** · [Release files and checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.1)
 
 If you use the release page, expand **Assets**. The green **Code → Download ZIP** button downloads source code only.
+
+![Tethered camera, laptop, and event photo printer](docs/brand/event-station-hero.webp)
+
+[Brand board (PDF)](docs/brand/brand-board.pdf) · [Complete brand kit (ZIP)](docs/brand/focalcircuit-brand-kit.zip)
+
+## Program screenshots
+
+These screenshots show the actual Beta 1 interface with a sample photo and local test proofs.
+
+[![Photo review in FocalCircuit with crop, color, overlay and print controls](docs/screenshots/photo-review.webp)](docs/screenshots/photo-review.webp)
+
+| Shoot setup | Print queue |
+| --- | --- |
+| [![Shoot and output settings](docs/screenshots/shoot-setup.webp)](docs/screenshots/shoot-setup.webp) | [![Completed test proof and edited print preview](docs/screenshots/print-queue.webp)](docs/screenshots/print-queue.webp) |
+
+[![Capture with a tethered camera, print on site, and deliver by QR](docs/brand/capture-print-deliver-dark.png)](GUIDE.md)
+
+## Install and operate
 
 ### Start on Windows
 
