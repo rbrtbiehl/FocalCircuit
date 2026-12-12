@@ -58,7 +58,7 @@ import portrait
 import printers
 from assistance import TIPS, Context, guide
 from camera import Camera
-from sony_windows import DEFAULT_HOLD_MS, MAX_HOLD_MS, Mirror, send_shortcut
+from sony_windows import DEFAULT_HOLD_MS, MAX_HOLD_MS, send_shortcut
 from station import (
     OUTPUT_LABELS,
     PRINT_ONLY,
@@ -190,7 +190,9 @@ class Window(QMainWindow):
 
     def __init__(self, root):
         super().__init__()
-        self.setWindowTitle("FocalCircuit   /   Event station   •   0.1.0-alpha.4")
+        self.setWindowTitle(
+            "FocalCircuit   •   Alpha 5   /   Event station   (0.1.0-alpha.5)"
+        )
         self.setWindowIcon(QIcon(str(BASE / "icon.svg")))
         screen = self.screen().availableGeometry()
         self.resize(min(1270, screen.width() - 24), min(790, screen.height() - 48))
@@ -240,16 +242,17 @@ class Window(QMainWindow):
         self.shutter_shortcut.activated.connect(self.shortcut_release)
         self.trigger_pending = None
         self.sony_busy = False
+        self.remote_view = None
         self.hold_ms = self.preset.get("sony_hold_ms", DEFAULT_HOLD_MS)
         if type(self.hold_ms) is not int or not 0 <= self.hold_ms <= MAX_HOLD_MS:
             self.hold_ms = DEFAULT_HOLD_MS
         self.set_key(self.preset.get("hotkey", "F8"), False)
         self.live = button("Live view", self.toggle)
         self.live.setCheckable(True)
-        self.remote_view = None
+        self.preview_method = 0
         if sys.platform == "win32":
             self.live.setToolTip(
-                "Mirror Sony Imaging Edge Remote. In Remote, Ctrl+L toggles the live feed."
+                "Preview Sony Imaging Edge Remote. Keep the Remote window open and restored."
             )
         row(
             box,
@@ -554,6 +557,8 @@ class Window(QMainWindow):
                 "Choose one key or combination. F1 and navigation keys are reserved."
             )
         self.shutter_shortcut.setKey(seq)
+        if self.remote_view:
+            self.remote_view.shortcut.setKey(seq)
         self.trigger.setText("●  Shutter   " + seq.toString(QKeySequence.NativeText))
         if hold_ms is not None:
             self.hold_ms = hold_ms
@@ -624,7 +629,7 @@ class Window(QMainWindow):
         if self.wizard:
             self.wizard.message.setText(text)
         if self.remote_view:
-            self.remote_message.setText(text)
+            self.remote_view.message.setText(text)
 
     def end_trigger(self):
         if self.trigger_pending is not None:
@@ -736,78 +741,22 @@ class Window(QMainWindow):
         if not self.cam.connected or self.cam.folder:
             self.live.setChecked(False)
             self.note.setText(
-                "Live view needs direct USB. Use Sony Remote for Windows live view."
+                "For live view, connect with USB on Linux. Folder mode provides JPEG review."
             )
         self.cam.live = self.live.isChecked()
 
     def show_remote(self):
+        from remote_preview import RemotePreview
+
         if self.remote_view:
+            self.remote_view.showNormal()
             self.remote_view.raise_()
             return
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Live view   /   Sony Remote")
-        dialog.resize(910, 635)
-        layout = QVBoxLayout(dialog)
-        viewport = QWidget()
-        viewport.setMinimumSize(360, 240)
-        layout.addWidget(viewport, 1)
-        self.remote_message = label(
-            "Sony Remote mirror • If the picture moves, the feed is on. Toggle only if the feed is hidden. Leave Remote restored."
-        )
-        self.remote_message.setWordWrap(True)
-        layout.addWidget(self.remote_message)
-        owner = int(dialog.winId())
-
-        def toggle_feed():
-            feed.setEnabled(False)
-
-            def finished(message):
-                if self.remote_view is dialog:
-                    self.remote_message.setText(message)
-                    feed.setEnabled(True)
-
-            self.run(
-                lambda: send_shortcut("live", owner),
-                lambda _: finished(
-                    "Ctrl+L sent • Sony Remote switches the live feed on or off. Check for a moving picture."
-                ),
-                lambda e: finished(str(e)),
-            )
-
-        feed = button("Toggle Sony feed", toggle_feed)
-        row(
-            layout,
-            feed,
-            button("Shutter", self.release, True),
-            button("Back to review", dialog.close),
-        )
-        try:
-            mirror = Mirror(owner)
-        except Exception as e:
-            self.camera_message(f"Live view • {e} Use Ctrl+L in Sony Remote.")
-            dialog.deleteLater()
-            return
+        dialog = RemotePreview(self)
         self.remote_view = dialog
-        timer = QTimer(dialog)
-
-        def update():
-            try:
-                mirror.update(viewport.geometry().getRect(), dialog.devicePixelRatioF())
-            except Exception as e:
-                dialog.close()
-                self.camera_message(str(e))
-
-        def close():
-            timer.stop()
-            mirror.close()
-            self.remote_view = None
-            dialog.deleteLater()
-
-        dialog.finished.connect(close)
-        timer.timeout.connect(update)
+        # Register the thumbnail only after Qt has a visible top-level HWND.
         dialog.show()
-        timer.start(250)
-        update()
+        dialog.start()
 
     def frame(self, data):
         if not self.current and self.cam.live:
@@ -1717,6 +1666,34 @@ def main():
             assert "USB" in help_window.text.toPlainText()
             help_window.close()
             app.processEvents()
+            if sys.platform == "win32":
+                import inspect
+                from unittest.mock import patch
+
+                import win32gui
+                import win32process
+                import windows_capture
+
+                assert (
+                    "window_hwnd"
+                    in inspect.signature(windows_capture.WindowsCapture).parameters
+                )
+                assert win32gui.IsWindow and win32process.GetWindowThreadProcessId
+                # Exercise the packaged Live view button without touching a real
+                # camera, window, or desktop. Only a synthetic pixel is displayed.
+                with patch("remote_preview.WindowFrames") as stream:
+                    stream.return_value.poll.return_value = (
+                        bytes([40, 80, 120, 255]),
+                        1,
+                        1,
+                        1,
+                    )
+                    window.live.click()
+                    preview = window.remote_view
+                    assert preview is not None and preview.isVisible()
+                    assert preview.view.photo.toImage().pixelColor(0, 0).red() == 120
+                    preview.close()
+                    assert window.remote_view is None
             if sys.platform == "linux":
                 import gphoto2 as gp
 

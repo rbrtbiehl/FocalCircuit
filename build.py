@@ -23,6 +23,8 @@ args = [
     "--exclude-module=IPython",
     "--exclude-module=tkinter",
 ]
+if sys.platform == "win32":
+    args += ["--copy-metadata=windows-capture"]
 if sys.platform == "linux":
     from pathlib import Path
 

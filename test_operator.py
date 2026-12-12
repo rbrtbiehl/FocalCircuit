@@ -2,6 +2,7 @@ import ctypes as ct
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -97,19 +98,93 @@ class DesktopTests(unittest.TestCase):
                 self.wait(lambda: h.pool.currentRow() == 1)
                 self.assertEqual(len(h.pool.selectedItems()), 2)
 
-    def test_mirror_stops_when_shot_arrives(self):
+    def test_windows_live_button_opens_preview_with_or_without_a_folder(self):
         h = self.h
-        with patch("app.Mirror") as mirror, patch.object(h, "run"):
+        self.assertIn("Alpha 5", h.windowTitle())
+        with (
+            patch("remote_preview.WindowFrames") as frames,
+            patch("remote_preview.Mirror") as mirror,
+            patch("app.sys.platform", "win32"),
+            patch.object(h, "run"),
+        ):
+            for folder in (None, self.tmp.name):
+                h.cam.folder = folder
+                h.cam.connected = bool(folder)
+                frames.return_value.poll.return_value = (
+                    bytes([7, 2, 90, 0]) * 6,
+                    3,
+                    2,
+                    4,
+                )
+                h.live.click()
+                d = h.remote_view
+                self.assertTrue(d.isVisible())
+                self.assertIn("frame 4", d.status.text())
+                self.assertEqual(
+                    d.view.photo.toImage().pixelColor(0, 0).getRgb(), (90, 2, 7, 255)
+                )
+                h.live.click()
+                self.assertIs(d, h.remote_view)
+                self.assertFalse(h.station.rows())
+                d.close()
+            self.assertEqual(frames.call_count, 2)
+            self.assertEqual(frames.return_value.close.call_count, 2)
+            mirror.assert_not_called()
+
+    def test_preview_reconnect_after_remote_missing(self):
+        from PySide6.QtWidgets import QPushButton
+
+        h = self.h
+        with (
+            patch("remote_preview.WindowFrames") as frames,
+            patch("remote_preview.Mirror") as mirror,
+            patch("remote_preview.show_sony") as show,
+        ):
+            frames.side_effect = ValueError("Remote not found")
             h.show_remote()
-            self.assertIsNotNone(h.remote_view)
+            d = h.remote_view
+            self.assertIn("Remote not found", d.message.text())
+            self.assertIsNone(d.backend)
+            self.assertFalse(d.clock.isActive())
+            buttons = {b.text(): b for b in d.findChildren(QPushButton)}
+            buttons["Show Remote"].click()
+            show.assert_called_once_with()
+            frames.side_effect = None
+            frames.return_value.poll.return_value = None
+            buttons["Reconnect"].click()
+            self.assertTrue(d.clock.isActive())
+            self.assertIs(d.backend, frames.return_value)
+            h.set_key("F9", save=False)
+            self.assertEqual(d.shortcut.key(), h.shutter_shortcut.key())
+            self.assertFalse(d.shortcut.autoRepeat())
+            mirror.assert_not_called()
+            buttons["Back to review"].click()
+            self.assertIsNone(h.remote_view)
+            frames.return_value.close.assert_called_once()
+
+    def test_preview_fallback_switch_and_stop_on_new_capture(self):
+        h = self.h
+        with (
+            patch("remote_preview.WindowFrames") as frames,
+            patch("remote_preview.Mirror") as mirror,
+            patch.object(h, "run"),
+        ):
+            frames.return_value.poll.side_effect = RuntimeError("No frames")
+            h.show_remote()
+            d = h.remote_view
+            frames.return_value.close.assert_called_once()
+            self.assertIn("No frames", d.message.text())
             mirror.return_value.update.assert_called()
+            d.methods.setCurrentIndex(1)
+            mirror.return_value.close.assert_called_once()
+            self.assertIsNone(d.backend)
+            self.assertIn("No frames", d.message.text())
+            d.methods.setCurrentIndex(2)
+            self.assertEqual(h.preview_method, 2)
+            self.assertIs(d.backend, mirror.return_value)
             h.receive(jpeg(), "capture1")
             self.assertIsNone(h.remote_view)
-            mirror.return_value.close.assert_called_once()
-        with patch("app.Mirror", side_effect=ValueError("Remote not found")):
-            h.show_remote()
-            self.assertIsNone(h.remote_view)
-            self.assertIn("Ctrl+L", h.note.text())
+            self.assertEqual(mirror.return_value.close.call_count, 2)
 
     def test_one_trigger_until_acknowledgment(self):
         h = self.h
@@ -182,10 +257,123 @@ class DesktopTests(unittest.TestCase):
             cam.thread.join(3)
 
 
+@unittest.skipUnless(sys.platform == "win32", "Requires native Windows windows")
+class WindowsPreviewTests(unittest.TestCase):
+    """Only create and inspect this test's synthetic windows, never the desktop."""
+
+    def setUp(self):
+        import win32api
+        import win32con
+        import win32gui
+
+        self.gui = win32gui
+
+        def create(title, x):
+            hwnd = win32gui.CreateWindowEx(
+                0,
+                "STATIC",
+                title,
+                win32con.WS_OVERLAPPEDWINDOW | win32con.WS_VISIBLE | 6,
+                x,
+                20,
+                300,
+                200,
+                0,
+                0,
+                win32api.GetModuleHandle(None),
+                None,
+            )
+            self.addCleanup(win32gui.DestroyWindow, hwnd)
+            win32gui.UpdateWindow(hwnd)
+            return hwnd
+
+        self.source = create("FocalCircuit synthetic source", 5)
+        self.dest = create("FocalCircuit synthetic destination", 320)
+
+    def test_native_window_selection(self):
+        # Exercise the real Windows process and owner queries on our own HWND.
+        with (
+            patch.object(
+                self.gui,
+                "EnumWindows",
+                side_effect=lambda fn, arg: fn(self.source, arg),
+            ),
+            patch.object(
+                sony,
+                "is_remote",
+                side_effect=lambda path: Path(path).samefile(sys.executable),
+            ),
+        ):
+            self.assertEqual(sony.remote_window(), self.source)
+            self.gui.EnableWindow(self.source, False)
+            with self.assertRaisesRegex(ValueError, "busy"):
+                sony.remote_window()
+
+    def test_native_dwm_registration_and_update(self):
+        with patch.object(sony, "remote_window", return_value=self.source):
+            try:
+                mirror = sony.Mirror(self.dest)
+            except RuntimeError as exc:
+                if "80263001" in str(exc):
+                    self.skipTest(
+                        "Desktop composition is disabled for this Windows session"
+                    )
+                raise
+            try:
+                mirror.update((0, 0, 240, 120), 1)
+                self.assertTrue(mirror.handle.value)
+            finally:
+                mirror.close()
+            self.assertFalse(mirror.handle.value)
+
+    def test_native_window_frame(self):
+        # A service session may have no interactive desktop or capture device.
+        # Never use monitor capture to work around a missing display.
+        with patch.object(sony, "remote_window", return_value=self.source):
+            stream = sony.WindowFrames()
+            try:
+                while True:
+                    self.gui.PumpWaitingMessages()
+                    self.gui.InvalidateRect(self.source, None, True)
+                    self.gui.UpdateWindow(self.source)
+                    try:
+                        result = stream.poll()
+                    except RuntimeError as exc:
+                        if (
+                            not self.gui.GetForegroundWindow()
+                            or "Window capture unavailable" in str(exc)
+                        ):
+                            self.skipTest(
+                                f"Native capture unavailable in this Windows session: {exc}"
+                            )
+                        raise
+                    if result is not None:
+                        raw, w, h, count = result
+                        self.assertGreater(count, 0)
+                        self.assertGreater(min(w, h), 0)
+                        self.assertEqual(len(raw), 4 * w * h)
+                        # SS_WHITERECT paints the source white.
+                        center = 4 * ((h // 2) * w + w // 2)
+                        self.assertEqual(
+                            raw[center : center + 3], bytes([255, 255, 255])
+                        )
+                        break
+                    time.sleep(0.04)
+            finally:
+                stream.close()
+                stream.worker.join(3)
+            self.assertFalse(stream.worker.is_alive())
+
+
 class BridgeTests(unittest.TestCase):
     def test_remote_only_and_shortcuts(self):
         self.assertTrue(
             sony.is_remote(r"C:\Program Files\Sony\Imaging Edge\Remote.exe")
+        )
+        self.assertTrue(
+            sony.is_remote(
+                r"C:\Program Files\Sony Corporation\Imaging Edge Desktop\Remote\Remote.exe"
+            )
         )
         self.assertFalse(
             sony.is_remote(r"C:\Program Files\Sony\Imaging Edge\Viewer.exe")
@@ -200,9 +388,11 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(
             sony.fit_rect(0, 0, 600, 600, 1200, 800, 1.5), (0, 150, 900, 750)
         )
+        self.assertEqual(ct.sizeof(sony._Properties), 45)
+        self.assertEqual(sony._Properties.visible.offset, 37)
+        self.assertEqual(sony._Properties.client.offset, 41)
         if sys.platform == "win32":
             self.assertEqual(ct.sizeof(sony._Input), 40)
-            self.assertEqual(ct.sizeof(sony._Properties), 48)
             import win32api
             import win32gui
             import win32process
@@ -216,6 +406,63 @@ class BridgeTests(unittest.TestCase):
                     ]
                 )
             )
+
+    def test_capture_uses_only_verified_window_and_keeps_one_owned_frame(self):
+        import numpy as np
+
+        ready = threading.Event()
+        ui, lib, control = Mock(), Mock(), Mock()
+        ui.IsIconic.return_value = False
+        control.is_finished.return_value = False
+        capture = lib.WindowsCapture.return_value
+        capture.start_free_threaded.side_effect = lambda: ready.set() or control
+        with (
+            patch.dict(sys.modules, {"win32gui": ui, "windows_capture": lib}),
+            patch.object(sony, "remote_window", return_value=12345),
+        ):
+            source = sony.WindowFrames()
+            try:
+                self.assertTrue(ready.wait(2))
+                lib.WindowsCapture.assert_called_once_with(
+                    window_hwnd=12345, cursor_capture=None
+                )
+                self.assertIsNone(source.poll())
+                data = np.zeros((2, 4, 4), dtype=np.uint8)
+                frame = Mock(frame_buffer=data[:, :3, :])
+                capture.frame_handler(frame, None)
+                source.last -= 1
+                data.fill(42)
+                capture.frame_handler(frame, None)
+                data.fill(0)
+                self.assertEqual(source.poll(), (bytes([42]) * 24, 3, 2, 2))
+                self.assertIsNone(source.poll())
+                source.last -= 6
+                with self.assertRaisesRegex(RuntimeError, "five seconds"):
+                    source.poll()
+                capture.closed_handler()
+                with self.assertRaisesRegex(RuntimeError, "Windows stopped"):
+                    source.poll()
+            finally:
+                source.close()
+                source.worker.join(2)
+            self.assertFalse(source.worker.is_alive())
+            control.stop.assert_called_once()
+
+    def test_preview_never_falls_back_to_desktop(self):
+        ui, lib = Mock(), Mock()
+        ui.IsIconic.return_value = False
+        with (
+            patch.dict(sys.modules, {"win32gui": ui, "windows_capture": lib}),
+            patch.object(sony, "remote_window", side_effect=[0, 12345, 99999]),
+        ):
+            with self.assertRaises(RuntimeError):
+                sony.WindowFrames()
+            source = sony.WindowFrames()
+            source.worker.join(2)
+            source.close()
+            with self.assertRaisesRegex(RuntimeError, "changed windows"):
+                source.poll()
+            lib.WindowsCapture.assert_not_called()
 
     def test_ambiguous_focus_no_shortcut_or_retry(self):
         ui, api, user = Mock(), Mock(), Mock()

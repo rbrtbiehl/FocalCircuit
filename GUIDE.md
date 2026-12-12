@@ -24,11 +24,11 @@ FocalCircuit is a test build for attended event photography. Press **F1** anywhe
 
 ## Windows setup
 
-1. Extract the entire Windows artifact from the private GitHub Actions run into a writable local folder. Keep FocalCircuit.exe and _internal together. Verify the source before starting the unsigned test build.
+1. Close any previous build. Extract the complete Windows ZIP from the private GitHub release to a fresh local folder. Open FocalCircuit-Alpha5. Keep FocalCircuit.exe and _internal together. Verify the source before starting the unsigned test build.
 2. Install the Canon drivers for each exact printer. Use Windows Settings → Bluetooth & devices → Printers & scanners. Name the queues distinctly, for example Booth A and Booth B. Under Printing preferences choose the correct size, Photo Paper Plus Glossy II, Standard quality, color, simplex, one copy and borderless. Confirm the driver reports no margins.
 3. Install [Sony Imaging Edge Desktop](https://support.d-imaging.sony.co.jp/app/imagingedge/en/). Open Remote. Connect the camera by USB using PC Remote mode and select the camera in Remote. Use Remote for exposure controls, shutter and live view. FocalCircuit receives completed JPEGs from its local destination. The Windows build has no direct Sony SDK control.
 4. Create a new empty local folder for the shoot outside Pictures/FocalCircuit. In Remote select it as the destination, use unique sequential filenames and enable JPEG transfer. Check that a physical shutter press saves one file to the computer. If the shutter cannot transfer files, stop and verify the camera settings before proceeding.
-5. Start FocalCircuit.exe. In Shoot setup choose **Sony USB folder** and point it at the same destination. Arm the test only when the camera is connected. Press the physical shutter. Compare the image on the camera to the received preview. The folder bridge cannot independently sense USB disconnection. Check Remote whenever capture stops.
+5. Start FocalCircuit.exe directly and check for **Alpha 5** in the title bar. Update any old shortcuts. In Shoot setup choose **Sony USB folder** and point it at the same destination. Arm the test only when the camera is connected. Press the physical shutter. Compare the image on the camera to the received preview. The folder bridge cannot independently sense USB disconnection. Check Remote whenever capture stops.
 6. If you use a managed PC, ask its administrator to permit the signed vendor tools and approved station package. Do not disable system protection.
 
 Official resources include [Sony USB connection instructions](https://support.d-imaging.sony.co.jp/app/imagingedge/en/instruction/4_1_connection.php), [Canon G1220 support](https://www.usa.canon.com/support/p/megatank-pixma-g1220) and [Canon G1230 support](https://www.usa.canon.com/support/p/pixma-g1230).
@@ -65,9 +65,14 @@ Use USB for every shoot. Wi-Fi pairing is outside this workflow. Select PC Remot
 
 **JPEG only.** Choose JPEG Fine at full resolution on the camera. ARW files are ignored. If the folder receives an ARW alone, the station warns you. The station cannot change the camera's file format through a folder connection. If you keep RAW on the card, use full-size JPEG-only transfer where the body offers it. See the [a7R IV PC Remote options](https://helpguide.sony.net/ilc/1930/v1/en/contents/TP0002728092.html).
 
-**Windows live view.** Verify a moving picture in Remote first. Use **Ctrl+L** there to toggle the display. Keep one Remote camera window restored and close any settings dialogs. In FocalCircuit click **Live view**. This mirrors the Remote window, including its controls. It does not record the desktop. If the feed is hidden, click **Toggle Sony feed** once. A new JPEG closes the mirror and enters the review queue. If the mirrored image is blank or frozen, use Live View in Remote directly. Use the captured JPEG preview for color and overlay review.
+**Windows live view.** Leave one Sony Imaging Edge Remote camera window open and restored. Close settings dialogs. Confirm the picture moves there. Press **Ctrl+L** in Remote only if the picture is hidden. In FocalCircuit click **Live view**. No WordPress, printer or folder setup is required to see this window.
 
-**Shutter and Hotkey.** The camera’s own shutter is the normal trigger. The large Shutter button and F8 also request an exposure. Choose Hotkey, press your preferred key combination and save. Use a function key to avoid interfering with text entry. The shortcut works in the station window outside dialogs and editing fields. It ignores auto-repeat. It does not approve or print a job.
+- **Automatic** first tries **Window capture**. The frame counter shows updates from the Remote window, including its controls. Move a hand in front of the lens to confirm the camera feed itself is moving. Only the Remote window is mirrored. Preview frames stay in memory and never enter the output queue.
+- **Windows thumbnail** is an alternative that uses the Windows desktop compositor. Automatic switches to this method on a capture error or after five seconds without a new frame. Check motion visually because thumbnails have no frame count.
+- If the picture is black or frozen, choose the other method. **Show Remote** brings Sony to the front. Close any dialogs and make sure live view is on. Return to FocalCircuit and click **Reconnect**. **Toggle Sony feed** sends Ctrl+L once and can turn off a working feed. If both methods fail, use Remote for framing and report the message, Windows build and Sony version.
+- Choose **Sony USB folder** for capture and review. A new JPEG closes the preview and enters the review queue. Judge color, print crop and overlay on the captured JPEG. **Back to review** closes the preview without taking a picture.
+
+**Shutter and Hotkey.** The camera’s own shutter is the normal trigger. The large Shutter button and F8 also request an exposure. Choose Hotkey, press your preferred key combination and save. Use a function key to avoid interfering with text entry. The shortcut works in the station and Windows Live view outside editing fields, menus and modal dialogs. It ignores auto-repeat. It does not approve or print a job.
 
 **Sony autofocus hold on Windows.** Before testing, set the camera's [Drive Mode](https://helpguide.sony.net/ilc/1930/v1/en/contents/TP0002711838.html) to **Single Shooting**. Continuous drive may produce several pictures from one hold. Keep the camera in still-photo mode. In Remote check that holding the top-row **1** produces one JPEG. Back in FocalCircuit, choose **Hotkey → Sony autofocus hold** or **Shutter settings** in the camera step. Start at 800 ms. Click **Save shortcut**, then tap F8 or click Shutter once. There is no need to hold F8.
 
@@ -194,6 +199,7 @@ Both platforms
 
 ```sh
 python -m pip install -r requirements.txt zxing-cpp pyinstaller
+python -m pip install --no-deps --only-binary=:all: -r windows-preview.txt
 python model.py
 python -m unittest -v
 python app.py --self-test

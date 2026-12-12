@@ -1,6 +1,6 @@
 # Before you run FocalCircuit on Windows
 
-For the [portable alpha 4 trial](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.1.0-alpha.4). Start with the camera. The Windows build watches the folder where Sony Remote saves JPEGs. [Sony's current requirements](https://support.d-imaging.sony.co.jp/app/imagingedge/en/) list Windows 11 on Intel or AMD. A Windows 10 laptop still needs a real transfer test even if FocalCircuit opens.
+For the [portable Alpha 5 trial](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.1.0-alpha.5). Start with the camera. The Windows build watches the folder where Sony Remote saves JPEGs. [Sony's current requirements](https://support.d-imaging.sony.co.jp/app/imagingedge/en/) list Windows 11 on Intel or AMD. A Windows 10 laptop still needs a real transfer test even if FocalCircuit opens.
 
 ## 1. Check the laptop without installing anything
 
@@ -53,9 +53,11 @@ Look for these results. A warning means the check needs attention or a manual ch
 1. If Imaging Edge Remote is available, connect by USB in PC Remote mode and select the camera. Set a new, empty local destination outside `Pictures\FocalCircuit`. Enable JPEG transfer to the computer. Use the camera's shutter for three different test shots. Confirm three complete, distinct JPEGs arrive and can be opened. Repeat after reconnecting. If this fails, resolve Sony transfer before testing the app. Prefer a Windows 11 station if the current Sony software cannot run on the laptop.
 2. Inspect each Canon queue's printing preferences. For a 4×6 trial, look for **4×6**, **Photo Paper Plus Glossy II**, **Standard**, color, one copy, simplex and borderless. Check 5×7 separately. Keep all printers on the same size for each shoot. Driver options alone cannot prove edge coverage.
 
+For a live preview trial, check that a moving picture appears in **Remote**. Press **Ctrl+L** only if it is hidden. Keep Remote restored. [Windows window capture](https://learn.microsoft.com/en-us/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createforwindow) requires Windows 10 build 18362 or later. The **Windows thumbnail** option uses a separate method.
+
 ## 3. Optional offline check of the portable app
 
-Download the Windows x64 ZIP and SHA256SUMS from the private release. Compare the ZIP's SHA-256 from `Get-FileHash .\FocalCircuit-Windows-x64.zip` with the Windows line in SHA256SUMS. Extract the entire verified ZIP. In the folder containing `FocalCircuit.exe` and `_internal`, open PowerShell and run the following. The alpha is unsigned. Follow your computer's software policies.
+Download the Windows x64 ZIP and SHA256SUMS from the private release. Compare the ZIP's SHA-256 from `Get-FileHash .\FocalCircuit-Windows-x64-Alpha5.zip` with the Windows line in SHA256SUMS. Close earlier versions and extract the complete verified ZIP to a new directory. Open the new FocalCircuit-Alpha5 folder. In the folder containing `FocalCircuit.exe` and `_internal`, open PowerShell and run the following. The alpha is unsigned. Follow your computer's software policies.
 
 ```powershell
 (Start-Process -FilePath '.\FocalCircuit.exe' -ArgumentList '--self-test' -Wait -PassThru -ErrorAction Stop).ExitCode

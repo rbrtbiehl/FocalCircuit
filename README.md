@@ -1,16 +1,16 @@
 # FocalCircuit
 
-Windows and Linux desktop photo station · tester build 0.1.0-alpha.4
+Windows and Linux desktop photo station · tester build 0.1.0-alpha.5
 
-**[Download for Windows x64 (.zip)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.1.0-alpha.4/FocalCircuit-Windows-x64.zip)** · [Linux x64 (.tar.gz)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.1.0-alpha.4/FocalCircuit-Linux-x64.tar.gz) · [Release files and checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.1.0-alpha.4)
+**[Download for Windows x64 (.zip)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.1.0-alpha.5/FocalCircuit-Windows-x64-Alpha5.zip)** · [Linux x64 (.tar.gz)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.1.0-alpha.5/FocalCircuit-Linux-x64.tar.gz) · [Release files and checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.1.0-alpha.5)
 
 Sign in to GitHub with access to this private project. If you use the release page, expand **Assets**. The green **Code → Download ZIP** button downloads source code only.
 
 ### Start on Windows
 
-1. Download **FocalCircuit-Windows-x64.zip** above. This portable test build is unsigned. See the [Windows preflight and checksum guide](PREINSTALL.md) for verification.
-2. Right-click the ZIP in Downloads, select **Extract All…** and open the extracted folder.
-3. Open **FocalCircuit** and double-click **FocalCircuit.exe**. Keep the adjacent `_internal` folder alongside the app. No installer or Python setup is required.
+1. Download **FocalCircuit-Windows-x64-Alpha5.zip** above. This portable test build is unsigned. See the [Windows preflight and checksum guide](PREINSTALL.md) for verification.
+2. Close older FocalCircuit windows. Right-click the ZIP, select **Extract All…** and choose a fresh folder.
+3. Open **FocalCircuit-Alpha5** and double-click **FocalCircuit.exe** there. Check that the title bar says **Alpha 5**. Older shortcuts still open the earlier build. Keep the adjacent `_internal` folder alongside the app. No installer or Python setup is required.
 4. In **TEST • Files only**, click **New test shot**, then **Create test proofs**. Look for **Done** in **Print queue**. This first test uses no paper or WordPress account.
 5. For a USB test, leave Sony Imaging Edge Remote running. Choose **Sony USB folder** in FocalCircuit, select Remote’s JPEG destination, then press the camera shutter. Look for the new image in the preview.
 
@@ -18,7 +18,7 @@ Sign in to GitHub with access to this private project. If you use the release pa
 
 - **Keep the station visible.** In Sony Remote open **Tools → Settings → Preview** and clear **Display preview in Viewer**. Disable any selected external preview app. Keep Remote open and restored. Set the camera to full-size JPEG Fine. A new ARW without a matching JPEG triggers a warning.
 - **Shutter and autofocus.** Set **Drive Mode → Single Shooting** before using the software shutter. Confirm that holding **1** takes one picture in Remote. Choose **Sony USB folder**. On Windows a single click on Shutter or a tap of F8 holds the Sony key for up to 800 ms. Adjust **Hotkey → Sony autofocus hold** and save. It is a timer and cannot confirm focus lock. The physical shutter works independently.
-- **Live view.** In Remote, **Ctrl+L** toggles the camera feed. In FocalCircuit, **Live view** mirrors the Remote window. Click **Toggle Sony feed** only if the feed is hidden. The mirror closes on a new JPEG. Both Windows controls are experimental and require the Sony app. See [Sony's shortcuts](https://support.d-imaging.sony.co.jp/app/imagingedge/en/instruction/6_3_keyboard_shortcuts.php).
+- **Live view.** In Remote, **Ctrl+L** toggles the camera feed. Once the picture moves, leave it on and click **Live view** in FocalCircuit. **Automatic** mirrors the Remote window with a frame count and switches to a Windows thumbnail if capture fails. If blank, try the other method or click **Show Remote**, check the picture and **Reconnect**. A new JPEG closes the preview and enters review. Both Windows controls are experimental and require the Sony app. See [Sony's shortcuts](https://support.d-imaging.sony.co.jp/app/imagingedge/en/instruction/6_3_keyboard_shortcuts.php).
 - **Printers.** Click **Printers** or a printer status light. Select a queue, open **Printing preferences**, set borderless photo stock and save. Repeat for each printer, select the pool, check media and apply the output mode.
 - **Photos.** Click **Photos** or **Print queue** for a searchable list and large preview. Select a pending image and click **Review photo** to work on it. Browsing past jobs does not send a print.
 
@@ -65,6 +65,7 @@ Use Python 3.12 in a virtual environment. On Ubuntu install libcups2-dev and the
 
 ```sh
 python -m pip install -r requirements.txt zxing-cpp pyinstaller
+python -m pip install --no-deps --only-binary=:all: -r windows-preview.txt
 python model.py
 python -m unittest -v
 python app.py --self-test
@@ -86,4 +87,4 @@ The main status strip reports direct camera or recent folder activity, individua
 
 ## Tester package
 
-Use the private GitHub prerelease, verify SHA256SUMS and extract the complete package. On Windows launch FocalCircuit.exe from the extracted FocalCircuit directory. On Linux start FocalCircuit inside the extracted directory. Read GUIDE.md before physical testing. Use QUALIFICATION.md to record results. Packages are unsigned. No credentials or event files are included.
+Use the private GitHub prerelease, verify SHA256SUMS and extract the complete package. On Windows launch FocalCircuit.exe from the extracted FocalCircuit-Alpha5 directory. On Linux start FocalCircuit inside the extracted directory. Read GUIDE.md before physical testing. Use QUALIFICATION.md to record results. Packages are unsigned. No credentials or event files are included.

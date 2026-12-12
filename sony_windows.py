@@ -19,7 +19,7 @@ def is_remote(executable):
     path = PureWindowsPath(executable.casefold())
     return (
         path.name == "remote.exe"
-        and "sony" in path.parts
+        and any(part in ("sony", "sony corporation") for part in path.parts)
         and any(s.replace(" ", "").startswith("imagingedge") for s in path.parts)
     )
 
@@ -31,37 +31,76 @@ def remote_window():
     import win32process
 
     kernel = ct.WinDLL("kernel32", use_last_error=True)
+    user = ct.WinDLL("user32")
+    user.GetWindow.restype = wt.HWND
     matches = []
+    other_remote = False
+    blocked = False
 
     def inspect(hwnd, _):
+        nonlocal other_remote, blocked
         try:
-            if (
-                not win32gui.IsWindowVisible(hwnd)
-                or not win32gui.IsWindowEnabled(hwnd)
-                or not win32gui.GetWindowText(hwnd)
-                or win32gui.GetWindow(hwnd, 4)
-            ):
+            if not win32gui.IsWindowVisible(hwnd) or not win32gui.GetWindowText(hwnd):
                 return
             _, pid = win32process.GetWindowThreadProcessId(hwnd)
             handle = win32api.OpenProcess(0x1000, False, pid)
             try:
                 length = wt.DWORD(4096)
                 buf = ct.create_unicode_buffer(length.value)
-                if kernel.QueryFullProcessImageNameW(
+                if not kernel.QueryFullProcessImageNameW(
                     wt.HANDLE(int(handle)), 0, buf, ct.byref(length)
-                ) and is_remote(buf.value):
-                    matches.append(hwnd)
+                ):
+                    return
+                if not is_remote(buf.value):
+                    if PureWindowsPath(buf.value).name.casefold() == "remote.exe":
+                        other_remote = True
+                    return
             finally:
                 handle.Close()
+            if not win32gui.IsWindowEnabled(hwnd):
+                blocked = True
+                return
+            if win32gui.GetClassName(hwnd) == "#32770":
+                return
+            # Some Remote builds use a hidden owner for the main window.
+            # Keep the main client, ignoring floating tools and dialogs.
+            owner = user.GetWindow(
+                wt.HWND(hwnd), 4
+            )  # GW_OWNER can legitimately return NULL.
+            if owner and win32gui.IsWindowVisible(owner):
+                return
+            matches.append(hwnd)
         except pywintypes.error:
             return
 
     win32gui.EnumWindows(inspect, None)
-    if len(matches) != 1:
+    if not matches:
+        if blocked:
+            raise ValueError(
+                "Sony Remote is busy. Close its settings or camera selection dialog and retry."
+            )
+        if other_remote:
+            raise ValueError(
+                "Remote.exe found outside the recognized Sony Imaging Edge folder. Check the installation path."
+            )
         raise ValueError(
-            "Open one Sony Imaging Edge Remote camera window and close its settings dialogs."
+            "Sony Remote window not detected. Connect the camera in Remote, restore the window and run both apps normally."
+        )
+    if len(matches) > 1:
+        raise ValueError(
+            f"Found {len(matches)} Sony Remote windows. Leave one camera window open, then retry."
         )
     return matches[0]
+
+
+def show_sony():
+    """Explicit operator fallback. Leave the current feed state alone."""
+    import win32gui
+
+    hwnd = remote_window()
+    if win32gui.IsIconic(hwnd):
+        win32gui.ShowWindow(hwnd, 9)
+    win32gui.SetForegroundWindow(hwnd)
 
 
 class _Key(ct.Structure):
@@ -190,14 +229,20 @@ def _send(command, owner, hold_ms, cancelled):
                 pass
 
 
+class _Rect(ct.Structure):
+    _fields_ = [(field, ct.c_int32) for field in ("left", "top", "right", "bottom")]
+
+
 class _Properties(ct.Structure):
+    # dwmapi.h includes pshpack1.h. BOOLs must start at bytes 37 and 41.
+    _pack_ = 1
     _fields_ = [
-        ("flags", wt.DWORD),
-        ("dest", wt.RECT),
-        ("source", wt.RECT),
-        ("opacity", wt.BYTE),
-        ("visible", wt.BOOL),
-        ("client", wt.BOOL),
+        ("flags", ct.c_uint32),
+        ("dest", _Rect),
+        ("source", _Rect),
+        ("opacity", ct.c_uint8),
+        ("visible", ct.c_int32),
+        ("client", ct.c_int32),
     ]
 
 
@@ -220,14 +265,12 @@ class Mirror:
         self.gui = win32gui
         self.api = ct.WinDLL("dwmapi")
         self.handle = wt.HANDLE()
-        if (
-            self.api.DwmRegisterThumbnail(
-                wt.HWND(destination), wt.HWND(self.source), ct.byref(self.handle)
-            )
-            != 0
-        ):
+        result = self.api.DwmRegisterThumbnail(
+            wt.HWND(destination), wt.HWND(self.source), ct.byref(self.handle)
+        )
+        if result != 0 or not self.handle.value:
             raise RuntimeError(
-                "Windows preview unavailable. Open Live View in Sony Remote with Ctrl+L."
+                f"Windows thumbnail registration failed (0x{result & 0xFFFFFFFF:08X})."
             )
 
     def update(self, rect, scale):
@@ -237,13 +280,122 @@ class Mirror:
             )
         _, _, sw, sh = self.gui.GetClientRect(self.source)
         props = _Properties()
-        props.flags = 1 | 8 | 16
-        props.dest = wt.RECT(*fit_rect(*rect, sw, sh, scale))
+        props.flags = 1 | 4 | 8 | 16
+        props.dest = _Rect(*fit_rect(*rect, sw, sh, scale))
+        props.opacity = 255
         props.visible = props.client = 1
-        if self.api.DwmUpdateThumbnailProperties(self.handle, ct.byref(props)) != 0:
-            raise RuntimeError("Cannot mirror Remote. Use Ctrl+L in Sony Remote.")
+        result = self.api.DwmUpdateThumbnailProperties(self.handle, ct.byref(props))
+        if result != 0:
+            raise RuntimeError(
+                f"Windows thumbnail update failed (0x{result & 0xFFFFFFFF:08X})."
+            )
 
     def close(self):
         if self.handle.value:
             self.api.DwmUnregisterThumbnail(self.handle)
             self.handle = wt.HANDLE()
+
+
+class WindowFrames:
+    """Read only the verified Remote HWND. Keep at most one live BGRA frame."""
+
+    def __init__(self):
+        import win32gui
+
+        self.source = remote_window()
+        if not self.source or win32gui.IsIconic(self.source):
+            raise RuntimeError("Restore Sony Remote and leave its window open.")
+        self.gui = win32gui
+        self.stop = threading.Event()
+        self.lock = threading.Lock()
+        self.latest = None
+        self.error = ""
+        self.last = time.monotonic()
+        self.count = 0
+        self.worker = threading.Thread(
+            target=self._run, daemon=True, name="SonyPreview"
+        )
+        self.worker.start()
+
+    def _run(self):
+        control = None
+        try:
+            from windows_capture import WindowsCapture
+
+            if self.stop.is_set():
+                return
+            if not self.source or remote_window() != self.source:
+                raise RuntimeError(
+                    "Sony Remote changed windows. Reconnect the preview."
+                )
+            # An omitted HWND would default to a monitor. Never allow that path.
+            capture = WindowsCapture(window_hwnd=self.source, cursor_capture=None)
+            capture.frame_handler = self._frame
+            capture.closed_handler = self._closed
+            if self.stop.is_set():
+                return
+            control = capture.start_free_threaded()
+            while not self.stop.wait(0.12):
+                if control.is_finished():
+                    self._closed()
+                    break
+        except Exception as exc:
+            self.error = "Window capture unavailable • " + str(exc)[:180]
+        finally:
+            if control is not None:
+                try:
+                    control.stop()
+                except Exception:
+                    # Windows may already have destroyed the source.
+                    pass
+
+    def _closed(self):
+        if not self.stop.is_set():
+            self.error = "Windows stopped the Sony preview. Check Remote and reconnect."
+
+    def _frame(self, frame, _control):
+        now = time.monotonic()
+        if self.stop.is_set() or (self.count and now - self.last < 1 / 18):
+            return
+        try:
+            pixels = frame.frame_buffer
+            height, width, channels = pixels.shape
+            if channels != 4 or not width or not height:
+                return
+            if max(height, width) > 1440:
+                import cv2
+
+                ratio = 1440 / max(height, width)
+                width, height = (
+                    max(1, round(width * ratio)),
+                    max(1, round(height * ratio)),
+                )
+                pixels = cv2.resize(pixels, (width, height))
+            # Copy before the native callback returns, including padded rows.
+            raw = pixels.tobytes()
+            with self.lock:
+                if self.stop.is_set():
+                    return
+                self.count += 1
+                self.last = now
+                self.latest = (raw, width, height, self.count)
+        except Exception as exc:
+            self.error = "Cannot read the Sony preview frame • " + str(exc)[:140]
+
+    def poll(self):
+        if self.error:
+            raise RuntimeError(self.error)
+        if not self.gui.IsWindow(self.source) or self.gui.IsIconic(self.source):
+            raise RuntimeError("Restore Sony Remote, then reconnect the preview.")
+        with self.lock:
+            if time.monotonic() - self.last > 5:
+                raise RuntimeError(
+                    "No new Windows frames for five seconds. Confirm the live picture is moving in Remote."
+                )
+            value, self.latest = self.latest, None
+            return value
+
+    def close(self):
+        self.stop.set()
+        with self.lock:
+            self.latest = None
