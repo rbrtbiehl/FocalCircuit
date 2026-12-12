@@ -26,7 +26,17 @@ from PySide6.QtWidgets import (
 import imaging
 import printers
 from calibration_ui import Match, build_pair
-from station import atomic, prefix, upload, verify
+from station import (
+    OUTPUT_LABELS,
+    PRINT_ONLY,
+    PUBLISH,
+    TEST,
+    atomic,
+    output_mode,
+    prefix,
+    upload,
+    verify,
+)
 
 
 def check_site(url, user, password):
@@ -63,8 +73,8 @@ def verify_ready(root, camera, names, size):
     if not camera:
         raise RuntimeError("Reconnect and retest the camera.")
     available = printers.backend(False).counts(names, size)
-    if len(available) != 2:
-        raise RuntimeError("Check both paper sizes, borderless settings and queues.")
+    if not names or set(available) != set(names):
+        raise RuntimeError("Check paper size, borderless settings and queues.")
     return space
 
 
@@ -104,38 +114,39 @@ class Setup(QDialog):
             return layout
 
         p = page(
-            "Station and WordPress",
-            "Check archive space and authenticate. Use an approved test subject. The delivery test creates one public WordPress image.",
+            "Shoot and output",
+            "Choose Test for files only, Print only for paper, or Live for public JPEG links and printed QR sheets.",
         )
+        self.output = combo(OUTPUT_LABELS)
+        self.output.setCurrentIndex(
+            PRINT_ONLY if h.preset["test"] else output_mode(h.preset)
+        )
+        row(p, label("Output"), self.output)
         self.shoot = QLineEdit(h.preset.get("shoot", ""))
         self.shoot.setPlaceholderText("Shoot name")
         self.prefix = QLineEdit(h.preset.get("prefix", ""))
-        self.prefix.setPlaceholderText("Public filename prefix")
+        self.prefix.setPlaceholderText("Filename prefix")
         self.example = label("")
         row(p, self.shoot, self.prefix)
         p.addWidget(self.example)
         self.shoot.textEdited.connect(lambda text: self.prefix.setText(prefix(text)))
-        self.prefix.textChanged.connect(
-            lambda value: self.example.setText(
-                "Next file • " + h.station.next_name(value) + ".jpg"
-                if prefix(value)
-                else "Choose a public filename prefix"
-            )
-        )
-        self.prefix.textChanged.emit(self.prefix.text())
+        self.prefix.textChanged.connect(self.file_example)
         self.site = QLineEdit(h.site.text())
         self.user = QLineEdit(h.user.text())
         self.password = QLineEdit(h.password.text())
         self.password.setEchoMode(QLineEdit.Password)
+        self.wordpress = QWidget()
+        form = QVBoxLayout(self.wordpress)
+        form.setContentsMargins(0, 0, 0, 0)
         for text, field in [
             ("HTTPS WordPress root", self.site),
             ("Uploader username", self.user),
             ("Application password • session only", self.password),
         ]:
-            p.addWidget(label(text))
-            p.addWidget(field)
+            row(form, label(text), field)
+        p.addWidget(self.wordpress)
         self.size = combo(list(imaging.SIZES))
-        self.size.setCurrentText("4x6")
+        self.size.setCurrentText(h.preset["size"])
         self.stock = combo(
             [
                 imaging.DEFAULT_PAPER,
@@ -144,10 +155,12 @@ class Setup(QDialog):
             ]
         )
         self.stock.setEditable(True)
+        self.stock.setCurrentText(h.preset["paper"])
         row(p, label("Paper type"), self.stock)
         row(p, label("Borderless stock"), self.size)
         p.addStretch()
-        p.addWidget(button("Check station and sign in", self.login, True))
+        self.start = button("Check station and sign in", self.login, True)
+        p.addWidget(self.start)
         p = page(
             "Connect and test the shutter",
             "Linux can use direct USB. For Sony Remote choose a dedicated, empty JPEG folder. Arm capture and take one new photo. Use the physical release to test tethering.",
@@ -199,8 +212,8 @@ class Setup(QDialog):
         self.approve.setEnabled(False)
         p.addWidget(self.approve)
         p = page(
-            "Choose two printers",
-            "Select exactly two physical queues loaded with matching photo stock. Each receives one test image with color patches. Check actual edge coverage.",
+            "Choose printers",
+            "Each selected printer receives one test image with color patches. Check actual edge coverage.",
         )
         self.loaded = QCheckBox("Both printers and driver presets match this stock")
         p.addWidget(self.loaded)
@@ -214,19 +227,21 @@ class Setup(QDialog):
         )
         p = page(
             "Inspect and match",
-            "Confirm both physical sheets arrived. Compare them side by side. Use the matching tool to photograph and measure the targets or approve the uncorrected pair.",
+            "Check each physical sheet for correct edges and color. With two printers, compare the sheets side by side or use color matching.",
         )
         self.assignment = label("")
         p.addWidget(self.assignment)
-        p.addWidget(button("Open color matching", self.match))
+        self.match_button = button("Open color matching", self.match)
+        p.addWidget(self.match_button)
         self.paper = QCheckBox(
-            "Both sheets are borderless and the color match is acceptable"
+            "All test sheets are borderless and the color is acceptable"
         )
         p.addWidget(self.paper)
         p.addStretch()
-        p.addWidget(
-            button("Upload this public test image and print one QR", self.publish, True)
+        self.continue_button = button(
+            "Upload this public test image and print one QR", self.publish, True
         )
+        p.addWidget(self.continue_button)
         p = page(
             "Scan the printed QR",
             "Scan the actual printed sheet with a signed-out phone. Verify the image and filename. This test upload remains on WordPress until removed.",
@@ -243,7 +258,47 @@ class Setup(QDialog):
         from assistance import guide
 
         box.addWidget(button("Help • F1", lambda: guide("Shoot setup")))
-        self.advance(self.message.text(), 0)
+        self.output.currentIndexChanged.connect(self.change_output)
+        self.change_output()
+
+    def file_example(self):
+        key = prefix(self.prefix.text())
+        suffix = "-proof" if self.output.currentIndex() == TEST else ""
+        self.example.setText(
+            "Next file • " + self.h.station.next_name(key, suffix) + ".jpg"
+            if key
+            else "Choose a filename prefix"
+        )
+
+    def change_output(self):
+        mode = self.output.currentIndex()
+        self.wordpress.setVisible(mode == PUBLISH)
+        self.steps = (1, 4, 5)[mode]
+        self.file_example()
+        self.start.setText(
+            ("Save test setup", "Continue to camera", "Check station and sign in")[mode]
+        )
+        self.start.setToolTip(
+            (
+                "Save the name and stock for file proofs. No camera, printer or website required.",
+                "Check disk space. No WordPress login, upload or QR sheet.",
+                "Check disk space and authenticate the WordPress user.",
+            )[mode]
+        )
+        self.continue_button.setText(
+            "Start print-only shoot"
+            if mode == PRINT_ONLY
+            else "Upload this public test image and print one QR"
+        )
+        self.continue_button.setToolTip(self.continue_button.text())
+        self.advance(
+            (
+                "Test • saves local proofs only. No physical printing or publishing.",
+                "Print only • choose one or two printers after the camera test. Nothing goes to WordPress.",
+                "Live • use an approved test subject. The delivery test creates a public WordPress image.",
+            )[mode],
+            0,
+        )
 
     def advance(self, note, index=None):
         index = self.pages.currentIndex() + 1 if index is None else index
@@ -251,7 +306,7 @@ class Setup(QDialog):
         if index == 1:
             self.arm()
         self.message.setText(note)
-        self.title.setText(f"{index + 1} / 5     {self.titles[index]}")
+        self.title.setText(f"{index + 1} / {self.steps}     {self.titles[index]}")
 
     def task(self, fn, done):
         if self.busy:
@@ -278,37 +333,62 @@ class Setup(QDialog):
 
     def login(self):
         if not self.shoot.text().strip() or not prefix(self.prefix.text()):
-            self.message.setText("Enter a shoot name and public filename prefix.")
+            self.message.setText("Enter a shoot name and filename prefix.")
             return
         paper = self.stock.currentText().strip()
         if not paper:
             self.message.setText("Enter the loaded paper type.")
             return
+        mode = self.output.currentIndex()
+        self.queue_prompt = (
+            "Select one or two printers."
+            if mode == PRINT_ONLY
+            else "Select two different printers."
+        )
         self.loaded.setText(
-            f"Both printers set to {self.size.currentText()} • {paper} • Standard • Borderless"
+            f"Selected printers use {self.size.currentText()} • {paper} • Standard • Borderless"
         )
         self.filename = prefix(self.prefix.text()) + "-test-" + self.code[:8]
         self.o = dict(
             self.h.preset,
             shoot=self.shoot.text().strip(),
             prefix=prefix(self.prefix.text()),
-            site=self.site.text().strip().rstrip("/"),
-            user=self.user.text(),
+            site=self.site.text().strip().rstrip("/") if mode == PUBLISH else "",
+            user=self.user.text() if mode == PUBLISH else "",
             size=self.size.currentText(),
             paper=paper,
-            test=False,
+            test=mode == TEST,
+            print_only=mode == PRINT_ONLY,
         )
         self.visible_logo.setChecked(self.o.get("logo_on", True))
         self.width_logo.setValue(self.o["width"])
         self.opacity.setValue(self.o["opacity"])
-        self.pw = self.password.text()
+        self.pw = self.password.text() if mode == PUBLISH else ""
 
         def test():
             space = disk(self.h.root)
+            if mode != PUBLISH:
+                return space + " • WordPress off"
             check_site(self.o["site"], self.o["user"], self.pw)
             return space + " • WordPress authenticated"
 
-        self.task(test, self.advance)
+        def checked(note):
+            if mode == TEST:
+                h = self.h
+                h.preset.update(
+                    {k: self.o[k] for k in ("size", "paper", "shoot", "prefix")}
+                )
+                h.opts.update(size=self.o["size"], paper=paper)
+                h.output.setCurrentIndex(TEST)
+                h.configure()
+                h.note.setText(
+                    note + " • Test setup saved. Import a JPEG or connect a camera."
+                )
+                self.accept()
+            else:
+                self.advance(note)
+
+        self.task(test, checked)
 
     def arm(self):
         self.armed = True
@@ -377,7 +457,7 @@ class Setup(QDialog):
 
         def ready(shot):
             self.shot = shot
-            self.advance("Inspect paper and quality settings.")
+            self.advance(self.queue_prompt + " Inspect paper and quality settings.")
 
         self.task(render, ready)
 
@@ -385,7 +465,7 @@ class Setup(QDialog):
         def fill(names):
             self.queues.clear()
             self.queues.addItems(names)
-            self.message.setText("Select two different printers.")
+            self.message.setText(self.queue_prompt)
 
         self.task(printers.names, fill)
 
@@ -399,13 +479,13 @@ class Setup(QDialog):
                 "A selected printer is out of service. Restore it in Printer recovery first."
             )
             return
-        if len(self.names) != 2:
-            self.message.setText("Choose exactly two printers.")
+        if len(self.names) != 2 and not (self.o["print_only"] and len(self.names) == 1):
+            self.message.setText(self.queue_prompt)
             return
         if (
             QMessageBox.question(
                 self,
-                "Two test sheets",
+                "Print test sheets",
                 "Print one "
                 + self.o["size"]
                 + " target each on "
@@ -418,7 +498,10 @@ class Setup(QDialog):
         ):
             return
         self.o["pool"] = self.names
-        self.assignment.setText("A • " + self.names[0] + "     B • " + self.names[1])
+        self.assignment.setText(
+            "     ".join(f"{letter} • {name}" for letter, name in zip("AB", self.names))
+        )
+        self.match_button.setVisible(len(self.names) == 2)
         self.task(
             lambda: build_pair(
                 self.folder / uuid.uuid4().hex,
@@ -428,7 +511,7 @@ class Setup(QDialog):
                 printers.backend(False),
             ),
             lambda _: self.advance(
-                "Both jobs submitted. Check physical sheets before continuing."
+                "Targets submitted. Check physical sheets before continuing."
             ),
         )
 
@@ -449,7 +532,10 @@ class Setup(QDialog):
 
     def publish(self):
         if not self.paper.isChecked():
-            self.message.setText("Inspect and approve both sheets first.")
+            self.message.setText("Inspect and approve all test sheets first.")
+            return
+        if self.o["print_only"]:
+            self.finish()
             return
         if (
             QMessageBox.question(
@@ -504,18 +590,23 @@ class Setup(QDialog):
         self.task(deliver, ready)
 
     def finish(self):
-        if not self.scanned.isChecked():
+        local = self.o["print_only"]
+        if not self.paper.isChecked():
+            self.message.setText("Inspect and approve all test sheets first.")
+            return
+        if not local and not self.scanned.isChecked():
             self.message.setText("Scan and confirm the printed QR first.")
             return
         h = self.h
 
         def test():
-            check_site(self.o["site"], self.o["user"], self.pw)
-            verify(
-                self.path,
-                json.loads((self.folder / "delivery.json").read_text())["url"],
-                self.o["site"],
-            )
+            if not local:
+                check_site(self.o["site"], self.o["user"], self.pw)
+                verify(
+                    self.path,
+                    json.loads((self.folder / "delivery.json").read_text())["url"],
+                    self.o["site"],
+                )
             return verify_ready(
                 h.root,
                 h.cam.thread and h.cam.thread.is_alive() and not h.cam.stop.is_set(),
@@ -524,13 +615,14 @@ class Setup(QDialog):
             )
 
         def ready(space):
-            h.site.setText(self.o["site"])
-            h.user.setText(self.o["user"])
+            if not local:
+                h.site.setText(self.o["site"])
+                h.user.setText(self.o["user"])
             h.password.setText(self.pw)
             h.pool.clear()
             h.pool.addItems(self.names)
             h.pool.selectAll()
-            h.output.setCurrentIndex(1)
+            h.output.setCurrentIndex(output_mode(self.o))
             h.preset.update(
                 {
                     k: self.o[k]
@@ -549,12 +641,15 @@ class Setup(QDialog):
                 }
             )
             h.opts.update(size=self.o["size"], paper=self.o["paper"])
-            h.configure()
+            if not h.configure():
+                self.message.setText(h.note.text())
+                return
             atomic(
                 self.folder / "ready.json",
                 json.dumps(
                     dict(
                         site=self.o["site"],
+                        print_only=local,
                         printers=self.names,
                         size=self.o["size"],
                         paper=self.o["paper"],
@@ -566,7 +661,12 @@ class Setup(QDialog):
                 "Ready for shoot • " + self.o["size"] + " • " + self.o["paper"]
             )
             h.note.setText(
-                space + " • Phone scan confirmed • Both printer tests approved"
+                space
+                + (
+                    " • Print only • WordPress and QR off"
+                    if local
+                    else " • Phone scan confirmed • Both printer tests approved"
+                )
             )
             self.accept()
 

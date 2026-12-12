@@ -28,12 +28,12 @@ TIPS = {
     "Shutter": "Request one exposure via direct USB or the Sony Remote bridge. The physical shutter remains active.",
     "Hotkey": "Choose a local shutter shortcut. F8 is the default. Repeated key events are ignored.",
     "Import JPEG": "Create new captures from existing JPEGs. Check the queue first to avoid duplicate orders.",
-    "Shoot setup": "Test a real USB camera, two printers and public delivery before starting a live event.",
+    "Shoot setup": "Choose file proofs, physical photos without WordPress, or publishing with printed QR sheets.",
     "Pickup": "Match delayed QR pages to photo orders using the printed filename. Mark handed-out orders collected.",
     "Pause output": "Hold new output. Existing system jobs and requests can finish. Intake and editing continue.",
     "Open files": "Open the selected capture folder. Do not rename or edit archived files.",
     "Print queue": "Find an order by public filename, printer, stage, capture ID or job ID.",
-    "Reprint…": "Select a completed order first. Reprint the requested photo quantity and one matching QR.",
+    "Reprint…": "Reprint the requested quantity. Print-only orders never include a QR sheet.",
     "Resume / reconcile": "Check actual output before advancing an uncertain job. Never resend an entire batch without checking.",
     "New test shot": "Generate a local pattern. No upload, physical printing or portrait screening.",
     "Hold for original": "Press and hold to compare the original crop with your edited preview.",
@@ -58,7 +58,7 @@ TIPS = {
     "Test correction": "Print both charts again with the proposed change applied only to B.",
     "Save B correction": "Use these RGB gains on future photo jobs for B with this exact stock.",
     "Check station and sign in": "Check archive space and authenticate against the configured HTTPS WordPress account.",
-    "Print one target on each": "Two physical prints. Verify printer names, size, stock and borderless mode first.",
+    "Print one target on each": "One physical print per selected printer. Verify names, size, stock and borderless mode first.",
     "Upload this public test image and print one QR": "Publishes the test image and prints one QR on A after verifying the original JPEG.",
     "Run final checks and start shoot": "After scanning the paper QR, verify station readiness and enable live output.",
     "Help • F1": "Open the searchable operator guide. External reference links require an internet connection.",
@@ -142,7 +142,7 @@ class Context(QObject):
             topic = "Start here"
             if hasattr(w, "pages"):
                 topic = [
-                    "WordPress",
+                    "Shoot setup",
                     "Camera connection",
                     "Paper",
                     "Color matching",

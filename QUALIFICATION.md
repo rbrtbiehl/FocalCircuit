@@ -19,7 +19,7 @@ Copy for each tested configuration. Use synthetic or consented images. Record bu
 
 Record actual sheet order, outstanding defects, operator approval and release decision.
 
-## Tester release gate · 0.1.0-alpha.1
+## Tester release gate · 0.1.0-alpha.2
 
 This is an attended engineering trial. Do not run it at a paid event until all relevant rows above pass with actual equipment. Automated coverage includes simulation, fault injection, QR decoding, file checks, a model startup check and UI actions. None of the physical rows above have been signed off.
 
@@ -37,6 +37,9 @@ For each OS, use a consenting test subject and a staging site. Try both 4x6 and 
 For bug reports include OS, version, printer queue, media, camera body and firmware, steps, expected and actual outcome, and the last visible stage. Redact guest images, names, URLs, IDs and credentials.
 
 ### Failure drills
+
+- Save a Test setup with no login, camera or printer. Confirm the name persists after restart.
+- Disconnect the internet. Complete Print only with one printer, then with two. Check that three copies and a two-copy reprint yield five photos, zero QR sheets and no upload entries. Exclude the setup targets from the count. Confirm no local orders upload after returning to Live.
 
 - Pause new output, approve one order, confirm no physical submission, then resume once.
 - Verify each status light with a disconnected device or unreachable site. Record recovery times.

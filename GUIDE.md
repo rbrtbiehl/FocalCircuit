@@ -6,9 +6,11 @@ FocalCircuit is a test build for attended event photography. Press **F1** anywhe
 
 **First rehearsal.** Start in Test. Click New test shot. Change exposure, choose two copies and click Create test proofs. Open Print queue and select the completed row. Open its folder and check for two simulated photo prints and one QR proof. Test QR links point to files on this computer. They cannot deliver photos to guest phones.
 
-**First live setup.** Use Shoot setup. Keep one test subject available and use the actual USB cable, cameras, printers, paper, WordPress account and venue lighting. Obtain permission to publish the test image. Proceed only when the correct photo opens on a signed-out phone.
+**Without WordPress.** In Shoot setup choose **Print only** for physical photos. Choose **Test** for local proof files. Both work without signing in. The app starts in Test on every launch. Keep color on Fixed or Local Auto if you also want to avoid sending previews to an AI service.
 
-**At each shutter press.** Check the eyes, crop, color and overlay on the displayed photo. Set the photo count and approve once. The station sends the photo copies first, queues the public JPEG and waits for a verified link before printing one matching QR page. A delayed QR may arrive after other photos. Use Pickup to identify the correct order.
+**First live setup.** Select Live to publish. Keep one test subject available and use the actual USB cable, cameras, printers, paper, WordPress account and venue lighting. Obtain permission to publish the test image. Proceed only when the correct photo opens on a signed-out phone.
+
+**At each shutter press.** Check the eyes, crop, color and overlay. Set the photo count and approve once. Print only ends after the photo copies. Live also queues the public JPEG and waits for a verified link before printing one matching QR page. A delayed QR may arrive after other photos. Use Pickup to identify the correct order.
 
 ## Requirements
 
@@ -77,17 +79,23 @@ See [WordPress application passwords](https://developer.wordpress.org/rest-api/u
 
 ## Shoot setup wizard
 
-**1 · Station and WordPress.** Enter a shoot name and check the editable public prefix. Winter Gala becomes winter-gala-0001.jpg. Use different prefixes on different computers. Choose 4x6 or 5x7 and confirm the paper type. Enter credentials. The wizard checks free space and authenticates WordPress.
+**1 · Shoot and output.** Finish or skip the current review before opening Shoot setup. Enter a shoot name and check the filename prefix. Winter Gala becomes winter-gala-0001.jpg. Use different prefixes on different computers. Choose 4x6 or 5x7 and confirm the paper type.
+
+- **Test** → **Save test setup** checks free space and saves your settings immediately. No camera or printer required. Import a JPEG or use Sony USB folder for new shots. Proof filenames include -proof.
+- **Print only** → **Continue to camera** checks disk space and goes to the USB test. No login, site check, upload, or QR sheet. Orders finish after printing and stay out of the upload queue. Existing Live orders wait for Live mode with the original account.
+- **Live** → **Check station and sign in** checks disk space and authenticates WordPress. Only this mode publishes.
+
+**Quick paper test without a camera.** In the main window choose **Output → Print only**, click **Discover printers**, select the matching queues, check the media and click **Apply output settings**. Click **Import JPEG** and review the photo. **Print photos** uses real paper. New test shot always produces local proof files. Manual setup skips the readiness checks.
 
 **2 · Camera.** Connect USB, arm capture and press the shutter. Review the preview. Use the actual event lighting. The wizard arms automatically on this step. To retake, click Arm capture.
 
 **Shoot logo.** Click Load PNG on the test photo page. Drag over the photo, choose a width and set the opacity. Show logo toggles the graphic without erasing the settings. Check both print edges before approval. The wizard uses the current logo on the targets and test upload, then stores it when live setup succeeds. During the shoot use Develop → Show logo for a single shot. To change subsequent shots as well, click Save as capture preset. Rearm to replace a bad test before approval. The wizard uses a separate test filename, so it does not consume the guest counter.
 
-**3 · Printers.** Discover and select two different physical printers. Confirm both trays and both driver preferences. Approve two test targets. Each contains the same photo and reference patches. Collect both sheets and inspect border coverage, banding and clipping.
+**3 · Printers.** Discover and select one or two printers for Print only, or two for Live. Confirm the trays and driver preferences. Print one test target per printer. Each contains the same photo and reference patches. Check border coverage, banding and clipping.
 
-**4 · Match.** Compare the pair. Open color matching if needed. Retest the proposed correction, then save it. Once the prints are acceptable, confirm the physical checks. The next action uploads a public test image and prints one QR sheet on A.
+**4 · Match.** With two printers compare the sheets. Open color matching if needed. Retest the proposed correction, then save it. Confirm the physical checks. **Start print-only shoot** verifies the camera, disk and printers and completes setup. In Live, the next action uploads a public test image and prints one QR sheet on A.
 
-**5 · Scan.** Use a phone signed out of WordPress, ideally on cellular data. Scan the printed QR and compare the opened image and filename to the station. Confirm only after success. Final checks repeat authentication, download, disk, camera intake and queue eligibility. Ready for shoot applies to this configuration and depends on truthful operator checks. Repeat setup after changing stock, printers or camera.
+**5 · Scan (Live only).** Use a phone signed out of WordPress, ideally on cellular data. Scan the printed QR and compare the opened image and filename to the station. Confirm only after success. Final checks repeat authentication, download, disk, camera intake and queue eligibility. Ready for shoot applies to this configuration and depends on truthful operator checks. Repeat setup after changing stock, printers or camera.
 
 Closing the wizard does not undo submitted prints or delete uploaded media. Check the test folder and site before repeating a failed submission. The wizard prepares live output. Manual Output settings are also available for restoring a previous session. They do not certify physical readiness.
 
@@ -136,7 +144,7 @@ If the provider times out, returns invalid values or the edit changes, the exist
 
 **Pickup** shows uncollected orders in photo submission order. Match the exact filename printed under the QR with the displayed photo, copy count, printer and timestamp. Do not pair sheets by proximity. The photo itself is borderless and carries no added order number. Mark collected only after handing over the complete set.
 
-**Reprint** works on a completed order. Verify the displayed name, select 1 to 99 photos and confirm. A new job reuses the saved photo and QR and sends one QR page after the requested copies. No second upload occurs. The original link must still be active. Check older links if media might have expired. Reprints require matching stock. Missing or modified assets block reprinting.
+**Reprint** works on a completed order. Verify the displayed name, select 1 to 99 photos and confirm. Print-only orders always reprint just the photos. Live orders reuse the saved photo and QR and send one QR page after the requested copies. No second upload occurs. The original link must still be active. Check older links if media might have expired. Reprints require matching stock. Missing or modified assets block reprinting.
 
 ## Offline and recovery
 
@@ -194,7 +202,7 @@ Use **Printer recovery** from the main view or Print queue. Choose the problem t
 - **One order.** Select the order and a destination, then Route selected. The override applies at the next unsent stage. For a job already in the system spooler, check the printer and reconcile first.
 - **All waiting.** Choose the healthy printer and Route all waiting. This resets individual overrides and changes the default for subsequent submissions in the current pool. Ready, unsent stages in the current shoot can retry. Paused jobs stay held. Reconnect the original pool to finish older orders. Choose Automatic and Route all waiting to return to balancing.
 - **Already submitted.** The app does not remove system jobs. Pause or cancel the old job in the operating system and verify actual sheets. In Reconcile select Yes only if all required sheets arrived. Select No after canceling the old job and enter the remaining number. Use the new destination for those sheets. A delayed QR can be routed separately. Match by public filename at pickup.
-- **Bad sheet on a completed job.** Select Replace photos only for a specified quantity or Replace QR only for one QR. These reuse verified files without another upload. Normal Reprint still includes one QR.
+- **Bad sheet on a completed job.** Select Replace photos only for a specified quantity or Replace QR only for one QR. These reuse verified files without another upload. Print-only orders have no QR replacement.
 - **Cleaning and return.** Open maintenance opens printer settings or local CUPS administration. Run the nozzle check and cleaning through Canon's utility or the printer controls. Follow the exact model's instructions. No automatic cleaning command is sent. Check the paper, print a physical test and confirm no old jobs remain. Click Check and restore, confirm the result and return routing to Automatic when appropriate. Rematch color after maintenance.
 
 If all queues are unavailable, wait for a healthy printer and retry the unsubmitted stage. Do not delete the job or create another capture to fix a print fault.

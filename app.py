@@ -49,7 +49,16 @@ import portrait
 import printers
 from assistance import TIPS, Context, guide
 from camera import Camera, sony_remote_photo
-from station import Station, atomic, basename
+from station import (
+    OUTPUT_LABELS,
+    PRINT_ONLY,
+    PUBLISH,
+    TEST,
+    Station,
+    atomic,
+    basename,
+    output_mode,
+)
 
 BASE = Path(__file__).resolve().parent
 DEFAULT = {
@@ -69,6 +78,7 @@ DEFAULT = {
     "overlay": "",
     "logo_on": True,
     "test": True,
+    "print_only": False,
     "pool": [],
     "site": "",
     "user": "",
@@ -170,7 +180,7 @@ class Window(QMainWindow):
 
     def __init__(self, root):
         super().__init__()
-        self.setWindowTitle("FocalCircuit   /   Event station   •   0.1.0-alpha.1")
+        self.setWindowTitle("FocalCircuit   /   Event station   •   0.1.0-alpha.2")
         self.setWindowIcon(QIcon(str(BASE / "icon.svg")))
         self.resize(1270, 790)
         self.station = Station(root)
@@ -179,7 +189,7 @@ class Window(QMainWindow):
         self.preset = dict(DEFAULT, profiles={})
         if self.settings.exists():
             self.preset.update(json.loads(self.settings.read_text()))
-        self.preset["test"] = True
+        self.preset.update(test=True, print_only=False)
         self.opts = self.preset.copy()
         self.current = None
         self.raw = self.graphic = None
@@ -405,10 +415,11 @@ class Window(QMainWindow):
         ai.addWidget(button("Apply suggestion", self.accept))
         ai.addWidget(button("Forget key", self.key.clear))
         ai.addStretch()
-        self.output = combo(
-            ["Test • local proofs only", "Live • public WordPress + print"]
-        )
+        self.output = combo(OUTPUT_LABELS)
         setup.addWidget(self.output)
+        self.wordpress = QWidget()
+        wp_form = QVBoxLayout(self.wordpress)
+        wp_form.setContentsMargins(0, 0, 0, 0)
         self.site = QLineEdit(self.preset["site"])
         self.user = QLineEdit(self.preset["user"])
         self.password = QLineEdit()
@@ -418,8 +429,13 @@ class Window(QMainWindow):
             ("WordPress user", self.user),
             ("Application password • session only", self.password),
         ]:
-            setup.addWidget(label(text))
-            setup.addWidget(w)
+            wp_form.addWidget(label(text))
+            wp_form.addWidget(w)
+        setup.addWidget(self.wordpress)
+        self.wordpress.hide()
+        self.output.currentIndexChanged.connect(
+            lambda mode: self.wordpress.setVisible(mode == PUBLISH)
+        )
         setup.addWidget(label("Select matching borderless queues"))
         self.pool = QListWidget()
         self.pool.setSelectionMode(QAbstractItemView.MultiSelection)
@@ -436,9 +452,6 @@ class Window(QMainWindow):
         side.addWidget(self.override)
         self.copies = QSpinBox()
         self.copies.setRange(1, 99)
-        self.copies.setToolTip(
-            "Photo count only. One separate QR sheet is generated for the order."
-        )
         self.ai.setToolTip(
             "Fixed repeats the preset. Local Auto works offline. Both AI modes send reduced photos to OpenAI with a session key."
         )
@@ -451,7 +464,8 @@ class Window(QMainWindow):
         self.view.setToolTip(
             "Check the crop. Drag on the photo to move the visible logo."
         )
-        row(side, label("Photo copies"), self.copies, label("+ 1 QR sheet"))
+        self.qr_note = label("+ 1 QR sheet")
+        row(side, label("Photo copies"), self.copies, self.qr_note)
         self.send = button("Create test proofs", self.confirm, True)
         self.skip = button("Skip", self.skip_job)
         row(side, self.skip, self.send)
@@ -642,7 +656,7 @@ class Window(QMainWindow):
         )
         buf = io.BytesIO()
         im.save(buf, "JPEG")
-        opts = dict(self.preset, test=True, demo=True)
+        opts = dict(self.preset, test=True, print_only=False, demo=True)
         self.run(
             lambda: self.station.ingest(buf.getvalue(), opts), self.arrived, intake=True
         )
@@ -678,7 +692,7 @@ class Window(QMainWindow):
                     [
                         basename(j) + ("  ↻" if "capture" in j else ""),
                         o["size"],
-                        "Test" if o["test"] else "Live",
+                        ("Test", "Print only", "Live")[output_mode(o)],
                         j["stage"],
                         str(j.get("copies", "–")) + " copies",
                         j.get("printer", ""),
@@ -748,8 +762,13 @@ class Window(QMainWindow):
         self.opts = {**DEFAULT, **j["options"]}
         if not self.preset["test"] and not self.opts.get("demo"):
             self.opts.update(
-                {k: self.preset[k] for k in ("site", "pool", "test", "user")}
+                {
+                    k: self.preset[k]
+                    for k in ("site", "pool", "test", "user", "print_only")
+                }
             )
+            if output_mode(j["options"]) == PRINT_ONLY:
+                self.opts.update(print_only=True, site="", user="")
         else:
             self.opts["test"] = True
         self.advice.setText("No suggestion")
@@ -821,14 +840,28 @@ class Window(QMainWindow):
             s.setValue(self.opts[k])
             v.setText(str(s.value()))
             s.blockSignals(False)
-        test = self.opts["test"]
+        mode = output_mode(self.opts)
         self.send.setToolTip(
-            "Create local proofs only."
-            if test
-            else "Print photos, upload publicly, verify and print one QR page."
+            (
+                "Create local proofs only.",
+                "Send only the selected photo copies to the printer. No upload or QR.",
+                "Print photos, upload publicly, verify and print one QR page.",
+            )[mode]
         )
-        self.send.setText("Create test proofs" if test else "Publish && print")
-        self.mode.setText("TEST • Files only" if test else "LIVE • Public upload")
+        self.send.setText(
+            ("Create test proofs", "Print photos", "Publish && print")[mode]
+        )
+        self.mode.setText(
+            ("TEST • Files only", "PRINT ONLY • No upload", "LIVE • Public upload")[
+                mode
+            ]
+        )
+        self.qr_note.setText("No QR" if mode == PRINT_ONLY else "+ 1 QR sheet")
+        self.copies.setToolTip(
+            "Photo copies only. No QR sheet."
+            if mode == PRINT_ONLY
+            else "Photo count only. One separate QR sheet is generated for the order."
+        )
 
     def change(self, key, value):
         if key == "size" and value != self.preset["size"]:
@@ -1058,11 +1091,11 @@ class Window(QMainWindow):
 
     def pickup(self):
         dialog = QDialog(self)
-        dialog.setWindowTitle("Pickup   /   Match print and QR")
+        dialog.setWindowTitle("Pickup   /   Photo orders")
         dialog.resize(950, 690)
         box = QVBoxLayout(dialog)
         search = QLineEdit()
-        search.setPlaceholderText("Search the ID on the QR sheet or filter by printer")
+        search.setPlaceholderText("Search by filename or printer")
         box.addWidget(search)
         jobs = QListWidget()
         jobs.setIconSize(QSize(160, 108))
@@ -1087,7 +1120,11 @@ class Window(QMainWindow):
                 text = (
                     f"{stamp}     {j['printer']}     {j['copies']} photos     "
                     + (
-                        "QR complete"
+                        (
+                            "Photos ready • no QR"
+                            if output_mode(j["options"]) == PRINT_ONLY
+                            else "QR complete"
+                        )
                         if j["stage"] == "Done"
                         else "Waiting • " + j["stage"]
                     )
@@ -1114,7 +1151,7 @@ class Window(QMainWindow):
             )
             if j["stage"] != "Done":
                 QMessageBox.information(
-                    dialog, "Still pending", "Wait for the matching QR first."
+                    dialog, "Still pending", "Wait for this order to finish first."
                 )
                 return
             j["picked"] = time.time()
@@ -1131,23 +1168,41 @@ class Window(QMainWindow):
         dialog.deleteLater()
 
     def configure(self):
-        self.ready.setText("Setup not verified")
+        mode = self.output.currentIndex()
+        if self.active and mode != output_mode(self.preset):
+            self.note.setText("Wait for active jobs to finish before changing output.")
+            return False
+        if (
+            mode == PUBLISH
+            and self.current
+            and output_mode(self.current["options"]) == PRINT_ONLY
+        ):
+            self.note.setText(
+                "Finish this print-only review before enabling public delivery."
+            )
+            return False
         values = dict(
-            test=not self.output.currentIndex(),
-            site=self.site.text().strip(),
-            user=self.user.text(),
+            test=mode == TEST,
+            print_only=mode == PRINT_ONLY,
+            site=self.site.text().strip() if mode != PRINT_ONLY else "",
+            user=self.user.text() if mode != PRINT_ONLY else "",
             pool=[i.text() for i in self.pool.selectedItems()],
         )
-        if not values["test"] and (
+        if mode != TEST and not values["pool"]:
+            self.note.setText("Discover and select a borderless printer first.")
+            return False
+        if mode == PUBLISH and (
             not values["site"].startswith("https://")
             or not self.password.text()
             or not values["user"]
-            or not values["pool"]
         ):
             self.note.setText(
                 "Enter HTTPS site, user, application password and select printers."
             )
-            return
+            return False
+        if mode != PUBLISH:
+            self.password.clear()
+        self.ready.setText("Setup not verified")
         if not values["test"]:
             values["size"] = self.opts["size"]
         self.preset.update(values)
@@ -1158,6 +1213,7 @@ class Window(QMainWindow):
         atomic(self.settings, json.dumps(self.preset).encode())
         self.note.setText("Output updated for displayed and future photos")
         self.lights.refresh()
+        return True
 
     def skip_job(self):
         if self.current:
@@ -1187,14 +1243,14 @@ class Window(QMainWindow):
             isinstance(QApplication.activeModalWidget(), QInputDialog)
             or self.wizard
             or self.pause.isChecked()
-            or self.preset["test"]
+            or output_mode(self.preset) != PUBLISH
             or not self.password.text()
         ):
             return
         for j in reversed(self.station.rows()):
             if (
                 j["stage"] not in ("Publish", "Verify", "Check upload")
-                or j["options"]["test"]
+                or output_mode(j["options"]) != PUBLISH
             ):
                 continue
             if j["id"] in self.active or self.retry.get(j["id"], 0) > time.monotonic():
@@ -1226,11 +1282,15 @@ class Window(QMainWindow):
         ) != imaging.stock_key(self.preset["size"], self.preset["paper"]):
             self.note.setText("Held for matching paper • " + j["options"]["size"])
             return
-        if not j["options"]["test"] and self.preset["test"]:
-            self.note.setText("Apply Live output before resuming live jobs")
+        mode = output_mode(j["options"])
+        if mode != TEST and self.preset["test"]:
+            self.note.setText("Apply the original output mode before resuming.")
+            return
+        if mode == PUBLISH and output_mode(self.preset) != PUBLISH:
+            self.note.setText("WordPress is off. This publishing job stays queued.")
             return
         if (
-            not j["options"]["test"]
+            mode == PUBLISH
             and j["stage"] in ("Render", "Publish", "Check upload")
             and (
                 self.site.text().strip() != j["options"]["site"]
@@ -1240,7 +1300,7 @@ class Window(QMainWindow):
             self.note.setText("Restore original WordPress account before resuming.")
             return
         self.active.add(j["id"])
-        password = self.password.text()
+        password = self.password.text() if mode == PUBLISH else ""
         self.refresh()
 
         def end(message):
@@ -1260,11 +1320,14 @@ class Window(QMainWindow):
         if not j or j["stage"] != "Done":
             self.note.setText("Select a completed photo to reprint.")
             return
-        if not j["options"]["test"] and self.preset["test"]:
+        mode = output_mode(j["options"])
+        if (mode != TEST and self.preset["test"]) or (
+            mode == PUBLISH and output_mode(self.preset) != PUBLISH
+        ):
             QMessageBox.information(
                 self,
-                "Live printer required",
-                "Apply live Output settings before reprinting this event.",
+                "Check output",
+                "Apply " + OUTPUT_LABELS[mode] + " before reprinting this order.",
             )
             return
         if not j["options"]["test"] and imaging.stock_key(
@@ -1284,7 +1347,11 @@ class Window(QMainWindow):
             ("Test proof" if j["options"]["test"] else "Print now")
             + " • "
             + j["options"]["size"]
-            + " photos plus ONE matching QR sheet",
+            + (
+                " photos only • no QR"
+                if mode == PRINT_ONLY
+                else " photos plus ONE matching QR sheet"
+            ),
             1,
             1,
             99,
@@ -1340,9 +1407,17 @@ class Window(QMainWindow):
             if not j:
                 return
             code = j.get("capture", j["id"])
-            info.setText(
-                f"{basename(j)}.jpg   •   Capture {code}   •   Job {j['id']}\nPhoto spool {j.get('Photo', '–')}   •   QR {j.get('qr_printer', '')} spool {j.get('QR', '–')}   •   {j.get('url', 'Awaiting delivery')}"
+            local = output_mode(j["options"]) == PRINT_ONLY
+            delivery = (
+                "Print only • no QR"
+                if local
+                else f"QR {j.get('qr_printer', '')} spool {j.get('QR', '–')}   •   {j.get('url', 'Awaiting delivery')}"
             )
+            info.setText(
+                f"{basename(j)}.jpg   •   Capture {code}   •   Job {j['id']}\nPhoto spool {j.get('Photo', '–')}   •   {delivery}"
+            )
+            repeat.setText("Reprint photos" if local else "Reprint photos + QR")
+            repeat.setToolTip(repeat.text())
             repeat.setEnabled(j["stage"] == "Done")
 
         def fill():
@@ -1378,7 +1453,7 @@ class Window(QMainWindow):
                             if "capture" in j
                             else "Original"
                         ),
-                        "TEST" if j["options"]["test"] else "LIVE",
+                        ("TEST", "PRINT ONLY", "LIVE")[output_mode(j["options"])],
                         j["options"]["size"],
                         str(j.get("copies", "–")) + " copies",
                         j.get("printer", "Unassigned"),
@@ -1443,6 +1518,9 @@ class Window(QMainWindow):
         ):
             return
         stage = j["stage"]
+        if output_mode(j["options"]) == PUBLISH and output_mode(self.preset) != PUBLISH:
+            self.note.setText("Restore Live output to resume this publishing order.")
+            return
         if stage == "Check upload":
             url, ok = QInputDialog.getText(
                 self,

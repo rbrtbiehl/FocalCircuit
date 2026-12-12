@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
 import printers
 from setup_shoot import check_site
+from station import PRINT_ONLY, output_mode
 
 
 class Indicators(QWidget):
@@ -130,7 +131,11 @@ class Indicators(QWidget):
             h.preset.get("user"),
             h.password.text(),
         )
-        if (
+        if output_mode(h.preset) == PRINT_ONLY:
+            self.light(
+                "wp", "idle", "WordPress • off", "Print only. No uploads or QR sheets."
+            )
+        elif (
             h.preset["test"]
             or not site
             or not password

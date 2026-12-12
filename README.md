@@ -1,8 +1,8 @@
 # FocalCircuit
 
-Windows and Linux desktop photo station · tester build 0.1.0-alpha.1
+Windows and Linux desktop photo station · tester build 0.1.0-alpha.2
 
-**[Download for Windows x64 (.zip)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.1.0-alpha.1/FocalCircuit-Windows-x64.zip)** · [Linux x64 (.tar.gz)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.1.0-alpha.1/FocalCircuit-Linux-x64.tar.gz) · [Release files and checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.1.0-alpha.1)
+**[Download for Windows x64 (.zip)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.1.0-alpha.2/FocalCircuit-Windows-x64.zip)** · [Linux x64 (.tar.gz)](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.1.0-alpha.2/FocalCircuit-Linux-x64.tar.gz) · [Release files and checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.1.0-alpha.2)
 
 Sign in to GitHub with access to this private project. If you use the release page, expand **Assets**. The green **Code → Download ZIP** button downloads source code only.
 
@@ -13,6 +13,16 @@ Sign in to GitHub with access to this private project. If you use the release pa
 3. Open **FocalCircuit** and double-click **FocalCircuit.exe**. Keep the adjacent `_internal` folder alongside the app. No installer or Python setup is required.
 4. In **TEST • Files only**, click **New test shot**, then **Create test proofs**. Look for **Done** in **Print queue**. This first test uses no paper or WordPress account.
 5. For a USB test, leave Sony Imaging Edge Remote running. Choose **Sony USB folder** in FocalCircuit, select Remote’s JPEG destination, then press the camera shutter. Look for the new image in the preview.
+
+### Set up without WordPress
+
+Close the previous build and extract this release into a new folder. Finish or skip open reviews before starting **Shoot setup**.
+
+- **Test** → **Save test setup** saves your shoot name, filename prefix and paper settings. Import a JPEG or use the camera to make local proof files. No equipment or account is required to save the setup.
+- **Print only** → **Continue to camera** tests USB and one or two printers. Approve the test photo, print one target per printer, inspect the sheets and click **Start print-only shoot**. Choose **Print photos** on subsequent shots. Reprints also skip WordPress and QR sheets.
+- **Live** adds public WordPress uploads and QR sheets. Only this mode asks for an account.
+
+For a quick paper test without a camera, choose **Output → Print only**, discover and select one or more printers, check the media, then **Apply output settings** and **Import JPEG**. The generated test pattern always stays in file-proof mode.
 
 [Complete offline operator guide](GUIDE.md) · [Hardware qualification](QUALIFICATION.md) · Press F1 for help.
 
@@ -58,7 +68,7 @@ The model downloader verifies the Google Face Landmarker checksum. The portable 
 
 ## Before doors open
 
-Use **Shoot setup** with no active reviews. The five pages check disk and WordPress login, connect and arm a fresh camera test, submit targets to two different queues, collect the operator's color and edge-coverage decision, and verify a public test file and printed QR. Check the physical release even when using Sony Remote. Use an empty watch folder. Keep the test image free of sensitive information. Final readiness requires the operator to scan the actual sheet on a phone. The software cannot observe the physical scan or paper exit. Re-run after changing printers or paper.
+In **Live**, the five setup pages check disk and WordPress login, connect and arm a fresh camera test, submit targets to two different queues, collect the operator's color and edge-coverage decision, and verify a public test file and printed QR. Check the physical release even when using Sony Remote. Use an empty watch folder. Keep the test image free of sensitive information. Live readiness requires the operator to scan the actual sheet on a phone. The software cannot observe the physical scan or paper exit. Re-run after changing printers or paper.
 
 **Pause output** holds new submissions while captures and reviews continue. Already dispatched system jobs and network calls can finish. Resume output releases held jobs. After a restart, use Resume / reconcile for held jobs. **Pickup** lists uncollected jobs by photo submission time with their thumbnail, printer, capture ID and QR status. Search by the printed JPEG filename and mark collected after handing over the complete set. Use the queue for reprints.
 

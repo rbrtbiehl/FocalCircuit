@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 
 import imaging
 import printers
-from station import basename
+from station import PRINT_ONLY, basename, output_mode
 
 PROBLEMS = {
     "Banding, streaks or missing colors": "Isolate the printer. Check ink and run a nozzle check in Canon Maintenance. If the pattern has gaps, run normal cleaning and recheck. Use the vendor manual for further service. Match color again after a passing sheet.",
@@ -84,16 +84,21 @@ class Recovery(QDialog):
             button("Route all waiting", self.all_jobs),
             button("Refresh", self.fill),
         )
+        self.qr_button = button("Replace QR only", lambda: self.replace("QR"))
+        self.list.currentRowChanged.connect(self.update_qr)
         row(
             box,
             button("Reconcile", self.reconcile),
             button("Replace photos only", lambda: self.replace("Photo")),
-            button("Replace QR only", lambda: self.replace("QR")),
+            self.qr_button,
             button("Help", lambda: guide("Printer recovery")),
         )
         self.fill()
         if selected and selected["id"] in self.ids:
             self.list.setCurrentRow(self.ids.index(selected["id"]))
+
+    def update_qr(self, index):
+        self.qr_button.setEnabled(index >= 0 and self.ids[index] not in self.local_ids)
 
     def fill(self):
         blocked = self.st.service()
@@ -105,12 +110,20 @@ class Recovery(QDialog):
         previous = self.list.currentRow()
         self.list.clear()
         self.ids = []
+        self.local_ids = set()
+        self.qr_button.setEnabled(False)
         for j in self.st.rows():
-            if j["options"]["test"] != self.test or j["stage"] in ("Review", "Skipped"):
+            if output_mode(j["options"]) != output_mode(self.h.preset) or j[
+                "stage"
+            ] in ("Review", "Skipped"):
                 continue
             self.ids.append(j["id"])
+            delivery = "QR " + j.get("qr_printer", "—")
+            if output_mode(j["options"]) == PRINT_ONLY:
+                self.local_ids.add(j["id"])
+                delivery = "Print only"
             self.list.addItem(
-                f"{basename(j)}.jpg   •   {j['stage']}   •   {j['copies']} photos   •   {j.get('printer') or 'Unassigned'}   •   QR {j.get('qr_printer', '—')}   •   {j['id'][:8]}"
+                f"{basename(j)}.jpg   •   {j['stage']}   •   {j['copies']} photos   •   {j.get('printer') or 'Unassigned'}   •   {delivery}   •   {j['id'][:8]}"
             )
         if 0 <= previous < len(self.ids):
             self.list.setCurrentRow(previous)
@@ -229,7 +242,7 @@ class Recovery(QDialog):
             return
         for j in reversed(self.st.rows()):
             if (
-                j["options"]["test"] == self.test
+                output_mode(j["options"]) == output_mode(self.h.preset)
                 and j["options"].get("prefix") == self.h.preset.get("prefix")
                 and j["options"].get("site") == self.h.preset.get("site")
                 and j["stage"] in ("Photo", "QR", "Render")

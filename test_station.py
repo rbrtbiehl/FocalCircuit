@@ -14,7 +14,7 @@ from PIL import Image
 import imaging
 import printers
 from app import DEFAULT, QApplication, Window
-from station import Station
+from station import PRINT_ONLY, PUBLISH, TEST, Station, output_mode
 
 
 def jpeg(size=(800, 600), color="red"):
@@ -184,6 +184,168 @@ class Pipeline(unittest.TestCase):
 
 
 class Extended(unittest.TestCase):
+    def test_print_only_restart_reprint_and_recovery(self):
+        from recovery import Recovery
+
+        app = QApplication.instance() or QApplication([])
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch("requests.sessions.Session.request") as request,
+            patch("imaging.sheet") as qr,
+        ):
+            s = Station(root)
+            options = dict(
+                DEFAULT,
+                test=False,
+                print_only=True,
+                pool=["PIXMA A", "PIXMA B"],
+                prefix="local",
+            )
+            j = s.ingest(jpeg(), options)
+            j["copies"] = 3
+            s.save(j, "Render")
+            d = printers.Proof()
+            s.process(j, driver=d, defer=True)
+            self.assertEqual(j["stage"], "Done")
+            self.assertNotIn("url", j)
+            self.assertEqual(len(d.files), 3)
+            self.assertEqual(s.next_stage(j, "Photo"), "Done")
+            s.db.close()
+            h = Window(root)
+            self.assertEqual(output_mode(h.preset), TEST)
+            h.preset.update(options)
+            s = h.station
+            original = s.rows()[0]
+            dialog = Recovery(h, original)
+            self.assertFalse(dialog.qr_button.isEnabled())
+            dialog.close()
+            with self.assertRaisesRegex(ValueError, "no QR"):
+                s.reprint(original, 1, replacement="QR")
+            for count, kind in [(2, None), (1, "Photo")]:
+                repeat = s.reprint(original, count, replacement=kind)
+                self.assertEqual(repeat["filename"], "local-0001")
+                s.process(repeat, "unused", driver=d)
+                self.assertEqual(repeat["stage"], "Done")
+            self.assertEqual(len(d.files), 6)
+            self.assertFalse(list(Path(root).rglob("*-QR.png")))
+            with self.assertRaisesRegex(ValueError, "cannot enter delivery"):
+                s.process(dict(original, stage="Publish"), "unused", driver=d)
+            request.assert_not_called()
+            qr.assert_not_called()
+            h.close()
+            s.db.close()
+            app.processEvents()
+
+    def test_no_wordpress_wizard(self):
+        from PySide6.QtWidgets import QMessageBox
+
+        from setup_shoot import Setup
+
+        app = QApplication.instance() or QApplication([])
+        for count in (0, 1, 2):
+            with (
+                self.subTest(printers=count),
+                tempfile.TemporaryDirectory() as root,
+                patch("requests.sessions.Session.request") as request,
+                patch.object(QMessageBox, "question", return_value=QMessageBox.Yes),
+            ):
+                h = Window(root)
+                h.cam.thread = Mock()
+                h.cam.thread.is_alive.return_value = True
+                w = h.wizard = Setup(h)
+                w.show()
+                w.shoot.setText("Local Test")
+                w.prefix.setText("local-test")
+                self.assertEqual(w.output.currentIndex(), PRINT_ONLY)
+                self.assertTrue(w.wordpress.isHidden())
+                d = printers.Proof()
+                d.counts = lambda names, size: {n: 0 for n in names}
+
+                def wait(w=w, h=h):
+                    deadline = time.monotonic() + 10
+                    while (
+                        w.busy or h.lights.busy or h.active
+                    ) and time.monotonic() < deadline:
+                        app.processEvents()
+                        time.sleep(0.01)
+                    self.assertFalse(
+                        w.busy or h.lights.busy or h.active, w.message.text()
+                    )
+
+                with patch("printers.backend", return_value=d):
+                    if not count:
+                        w.output.setCurrentIndex(TEST)
+                    w.start.click()
+                    wait()
+                    if count:
+                        self.assertTrue(w.armed)
+                        h.receive(jpeg(), "usb")
+                        wait()
+                        w.approve.click()
+                        wait()
+                        w.queues.addItems(["PIXMA A", "PIXMA B"][:count])
+                        w.queues.selectAll()
+                        w.loaded.setChecked(True)
+                        w.targets()
+                        wait()
+                        self.assertEqual(len(d.files), count)
+                        self.assertEqual(w.match_button.isHidden(), count == 1)
+                        self.assertIn("4 / 4", w.title.text())
+                        w.paper.setChecked(True)
+                        w.continue_button.click()
+                        wait()
+                        self.assertIn(
+                            "Ready for shoot", h.ready.text(), w.message.text()
+                        )
+                        self.assertEqual(h.send.text(), "Print photos")
+                        self.assertIn("off", h.lights.fields["wp"].text())
+                        self.assertEqual(output_mode(h.preset), PRINT_ONLY)
+                        self.assertFalse((w.folder / "delivery.json").exists())
+                    else:
+                        self.assertEqual(output_mode(h.preset), TEST)
+                        self.assertFalse(d.files)
+                    self.assertEqual(w.result(), w.DialogCode.Accepted)
+                    self.assertEqual(h.preset["prefix"], "local-test")
+                    request.assert_not_called()
+                    h.wizard = None
+                    h.close()
+                    h.station.db.close()
+
+    def test_print_only_output_pauses_old_public_delivery(self):
+        app = QApplication.instance() or QApplication([])
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch("printers.backend", return_value=printers.Proof()),
+            patch("requests.sessions.Session.request") as request,
+        ):
+            h = Window(root)
+            h.pool.addItem("PIXMA A")
+            h.output.setCurrentIndex(PRINT_ONLY)
+            self.assertFalse(h.configure())
+            h.pool.selectAll()
+            h.password.setText("old")
+            self.assertTrue(h.configure())
+            self.assertFalse(h.password.text())
+            j = h.station.ingest(jpeg(), dict(DEFAULT, test=False, pool=["PIXMA A"]))
+            j["copies"] = 1
+            h.station.save(j, "Publish")
+            h.password.setText("stale")
+            with patch.object(h, "run") as task:
+                h.drain()
+                h.launch(j)
+                task.assert_not_called()
+            self.assertEqual(h.station.rows()[0]["stage"], "Publish")
+            local = h.station.ingest(jpeg(), h.preset.copy())
+            h.preset.update(print_only=False, site="https://example.org")
+            with patch.object(h, "run"):
+                h.review(local)
+            self.assertEqual(output_mode(h.opts), PRINT_ONLY)
+            self.assertEqual(h.opts["site"], "")
+            request.assert_not_called()
+            h.close()
+            h.station.db.close()
+            app.processEvents()
+
     def test_portrait_engine(self):
         import portrait
 
@@ -336,6 +498,7 @@ class Extended(unittest.TestCase):
                 patch("setup_shoot.verify"),
             ):
                 w.shoot.setText("Winter Gala")
+                w.output.setCurrentIndex(PUBLISH)
                 w.prefix.setText("winter-gala")
                 w.site.setText("https://example.org")
                 w.user.setText("operator")

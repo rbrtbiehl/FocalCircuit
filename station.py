@@ -18,6 +18,20 @@ import calibration
 import imaging
 import printers
 
+TEST, PRINT_ONLY, PUBLISH = range(3)
+OUTPUT_LABELS = [
+    "Test • local proofs only",
+    "Print only • no WordPress or QR",
+    "Live • public WordPress + print",
+]
+
+
+def output_mode(options):
+    # Older live jobs have no print_only field and retain their original delivery.
+    if options["test"]:
+        return TEST
+    return PRINT_ONLY if options.get("print_only") else PUBLISH
+
 
 def prefix(text):
     ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
@@ -202,12 +216,16 @@ class Station:
 
     @staticmethod
     def next_stage(j, kind):
-        if kind == "QR" or j.get("replacement") == "Photo":
+        if (
+            kind == "QR"
+            or j.get("replacement") == "Photo"
+            or output_mode(j["options"]) == PRINT_ONLY
+        ):
             return "Done"
         return "QR" if "capture" in j else "Publish"
 
-    def next_name(self, text):
-        key = prefix(text)
+    def next_name(self, text, suffix=""):
+        key = prefix(text) + suffix
         with self.lock:
             row = self.db.execute(
                 "select value from counters where prefix=?", (key,)
@@ -265,6 +283,9 @@ class Station:
             return job
 
     def reprint(self, original, n, pool=None, profiles=None, replacement=None):
+        local = output_mode(original["options"]) == PRINT_ONLY
+        if local and replacement == "QR":
+            raise ValueError("Print-only orders have no QR sheet.")
         if replacement not in (None, "Photo", "QR"):
             raise ValueError("Unknown replacement")
         if replacement == "QR":
@@ -277,7 +298,8 @@ class Station:
             options["pool"] = pool
         if profiles is not None:
             options["profiles"] = profiles
-        job = {k: original[k] for k in ("url", "hash", "web_hash", "qr_hash")}
+        keys = ("hash", "web_hash") if local else ("url", "hash", "web_hash", "qr_hash")
+        job = {k: original[k] for k in keys}
         job.update(
             id=uuid.uuid4().hex,
             capture=capture,
@@ -299,11 +321,13 @@ class Station:
 
     def check_pair(self, j):
         code = j.get("capture", j["id"])
-        for suffix, key in (
+        assets = [
             ("-photo.jpg", "hash"),
             (".jpg", "web_hash"),
-            ("-QR.png", "qr_hash"),
-        ):
+        ]
+        if output_mode(j["options"]) != PRINT_ONLY:
+            assets.append(("-QR.png", "qr_hash"))
+        for suffix, key in assets:
             if (
                 hashlib.sha256(
                     (self.root / code / (basename(j) + suffix)).read_bytes()
@@ -314,6 +338,9 @@ class Station:
 
     def process(self, j, password="", driver=None, wait=120, defer=False):
         o = j["options"]
+        local = output_mode(o) == PRINT_ONLY
+        if local and j["stage"] not in ("Render", "Photo", "Waiting Photo", "Done"):
+            raise ValueError("Print-only order cannot enter delivery.")
         code = j.get("capture", j["id"])
         if "capture" in j:
             self.check_pair(j)
@@ -353,8 +380,10 @@ class Station:
             raise ValueError("Edited file changed")
         if j["stage"] in ("Photo", "Waiting Photo"):
             self.print_job(j, driver, photo, "Photo", wait)
-            if defer and not o["test"] and "capture" not in j:
+            if local or (defer and not o["test"] and "capture" not in j):
                 return
+        if local:
+            return
         if hashlib.sha256(web.read_bytes()).hexdigest() != j["web_hash"]:
             raise ValueError("Web export changed")
         if j["stage"] == "Publish":
