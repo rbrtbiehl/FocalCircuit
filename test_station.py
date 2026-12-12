@@ -577,3 +577,32 @@ class Extended(unittest.TestCase):
                 )
             self.assertNotEqual(key, imaging.stock_key("4x6", "matte"))
             s.db.close()
+
+    def test_ppd_borderless(self):
+        ppd = '''*ImageableArea Photo4x6/4 by 6: "5 5 283 427"
+*PaperDimension Photo4x6: "288 432"
+*ImageableArea Photo4x6.Full/Borderless: "0 0 288 432"
+*PaperDimension Photo4x6.Full: "288 432"
+*PaperDimension Five: "360 504"
+*ImageableArea Five: "4 4 356 500"'''
+        self.assertEqual(printers.ppd_media(ppd, "4x6"), ("Photo4x6.Full", "Photo4x6"))
+        self.assertEqual(printers.ppd_media(ppd, "5x7"), (None, "Five"))
+
+    def test_ai_service_response(self):
+        import json
+
+        with patch("imaging.requests.post") as post:
+            post.return_value.json.return_value = {
+                "choices": [{"message": {"content": json.dumps(imaging.NEUTRAL)}}]
+            }
+            self.assertEqual(
+                imaging.advise(Image.new("RGB", (1200, 900)), "session", "model"),
+                imaging.NEUTRAL,
+            )
+            self.assertNotIn("session", str(post.call_args.kwargs["json"]))
+            self.assertFalse(post.call_args.kwargs["allow_redirects"])
+            post.return_value.json.return_value = {
+                "choices": [{"message": {"content": '{"exposure":999}'}}]
+            }
+            with self.assertRaises(ValueError):
+                imaging.advise(Image.new("RGB", (100, 100)), "session", "model")

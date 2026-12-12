@@ -41,7 +41,7 @@ sudo apt-get install cups libegl1 libgles2 libgl1 libgl1-mesa-dri libxkbcommon0 
 lpstat -t
 ```
 
-2. Add both printers using system Printers. Confirm the queues accept jobs and apply matching defaults. Verify that the selected driver advertises the requested zero-margin media through IPP. If the queue is missing or ineligible, do not use a generic driver that silently adds borders. Check the exact model's driver availability. The Linux target printers remain unqualified until physical sheets pass.
+2. Add both printers using system Printers. Confirm the queues accept jobs and apply matching defaults. Verify that the selected driver advertises the requested zero-margin media through IPP or provide a PPD with an edge-to-edge imageable area. If the queue is missing or ineligible, do not use a generic driver that silently adds borders. Check the exact model's driver availability. The Linux target printers remain unqualified until physical sheets pass.
 3. Extract the complete Linux artifact. In the extracted directory run the following commands. Keep all bundled libraries and symlinks intact.
 
 ```sh

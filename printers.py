@@ -1,4 +1,6 @@
+import re
 import sys
+from pathlib import Path
 
 from PIL import Image
 
@@ -34,12 +36,59 @@ def match(size, w, h, tolerance):
     )
 
 
+def ppd_media(text, size):
+    """Read only dimensions. Never execute PPD commands."""
+    dimensions = {}
+    printable = {}
+    for line in text.splitlines():
+        entry = re.match(
+            r'^\*(PaperDimension|ImageableArea)\s+([a-zA-Z0-9._-]+)(?:/[^:]*)?:\s*"([^"]+)"',
+            line,
+        )
+        if entry is None:
+            continue
+        attr, name, numbers = entry.groups()
+        try:
+            values = tuple(map(float, numbers.split()))
+        except ValueError:
+            continue
+        if attr == "PaperDimension" and len(values) == 2:
+            dimensions[name] = values
+        elif attr == "ImageableArea" and len(values) == 4:
+            printable[name] = values
+    photo = qr = None
+    for name, (w, h) in dimensions.items():
+        if name not in printable or not match(size, w / 72, h / 72, 5):
+            continue
+        x, y, right, top = printable[name]
+        if x <= 0 and y <= 0 and right >= w and top >= h:
+            photo = name
+        elif right - x > 200 and top - y > 240:
+            qr = name
+    return photo, qr
+
+
 class Cups:
     def __init__(self):
         import cups
 
         self.c = cups.Connection()
         self.options = {}
+
+    def fallback(self, name, size):
+        try:
+            path = self.c.getPPD(name)
+        except (RuntimeError, AttributeError):
+            return None, None
+        if not isinstance(path, str):
+            return None, None
+        file = Path(path)
+        try:
+            return ppd_media(file.read_text(encoding="latin1"), size)
+        except OSError:
+            return None, None
+        finally:
+            file.unlink(missing_ok=True)
 
     def counts(self, pool, size):
         self.qr_options = {}
@@ -80,7 +129,7 @@ class Cups:
                 for reason in a.get("printer-state-reasons", [])
             ):
                 continue
-            records = a.get("media-col-database", [])
+            records = a.get("media-col-database") or []
             if isinstance(records, dict):
                 records = [records]
             for m in records:
@@ -108,7 +157,10 @@ class Cups:
                     media.get("media-" + s + "-margin") == 0
                     for s in ("top", "left", "bottom", "right")
                 ) and match(
-                    size, dims["x-dimension"] / 2540, dims["y-dimension"] / 2540, 5
+                    size,
+                    dims.get("x-dimension", 0) / 2540,
+                    dims.get("y-dimension", 0) / 2540,
+                    5,
                 ):
                     key = media.get("media-key") or media.get("media-size-name")
                     if not key:
@@ -126,6 +178,23 @@ class Cups:
                         ),
                     )
                     break
+            if name not in found:
+                photo, regular = self.fallback(name, size)
+                if photo:
+                    self.options[name] = {
+                        "media": photo,
+                        "print-scaling": "fill",
+                        "sides": "one-sided",
+                    }
+                    if regular:
+                        self.qr_options[name] = {"media": regular}
+                    found[name] = max(
+                        a.get("queued-job-count", 0),
+                        sum(
+                            j.get("job-printer-uri", "").endswith("/" + name)
+                            for j in jobs.values()
+                        ),
+                    )
         return found
 
     def submit(self, name, path, n):
