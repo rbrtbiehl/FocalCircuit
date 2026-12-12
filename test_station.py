@@ -1,3 +1,4 @@
+from pathlib import Path
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -108,7 +109,7 @@ class Pipeline(unittest.TestCase):
             get.return_value.content = jpeg(color="blue")
             with self.assertRaises(ValueError):
                 self.st.process(j, "secret", self.driver)
-            self.assertFalse(self.driver.files)
+            self.assertEqual(len(self.driver.files), 3)
             get.return_value.content = post.call_args.kwargs["data"]
             self.st.process(j, "secret", self.driver)
             post.assert_called_once()
@@ -172,3 +173,117 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(win.station.rows()[0]["stage"], "Done")
         win.close()
         win.station.db.close()
+
+
+class Extended(unittest.TestCase):
+    def test_portrait_engine(self):
+        import portrait
+
+        self.assertEqual(portrait.check(Image.new("RGB", (500, 500)))[0], 0)
+        self.assertTrue(portrait.issues({"eyeBlinkLeft": 0.95}))
+        self.assertTrue(portrait.issues({"eyeLookInLeft": 0.7, "eyeLookOutRight": 0.6}))
+        self.assertFalse(portrait.issues({"eyeBlinkRight": 0.1}))
+
+    def test_matching(self):
+        import calibration as c
+
+        for size in imaging.SIZES:
+            a = c.target(size, Image.new("RGB", (100, 100)), "A")
+            b = c.correct(a, {"gains": [0.93, 1, 1.06]})
+            photo = Image.new("RGB", (2 * a.width, a.height))
+            photo.paste(a)
+            photo.paste(b, (a.width, 0))
+            _, profile = c.compare(
+                photo, c.corners(a) + [(x + a.width, y) for x, y in c.corners(b)]
+            )
+            self.assertGreater(profile["gains"][0], 1.05)
+            self.assertLess(profile["gains"][2], 0.96)
+            with self.assertRaises(ValueError):
+                c.sample(Image.new("RGB", a.size), c.corners(a))
+
+    def test_web_dimensions(self):
+        self.assertEqual(
+            imaging.crop(Image.new("RGB", (4500, 3000)), DEFAULT, web=True).size,
+            (4096, 2731),
+        )
+        self.assertEqual(
+            imaging.crop(Image.new("RGB", (600, 900)), DEFAULT, web=True).size,
+            (600, 900),
+        )
+
+    def test_bad_urls(self):
+        from station import verify
+
+        for url in (
+            "https://wrong.org/id.jpg",
+            "https://example.org/wrong.jpg",
+            "http://example.org/id.jpg",
+        ):
+            with self.assertRaises(ValueError):
+                verify(Path("id.jpg"), url, "https://example.org")
+
+    def test_offline(self):
+        import requests
+
+        with tempfile.TemporaryDirectory() as folder:
+            s = Station(folder)
+            driver = printers.Proof()
+            j = s.ingest(
+                jpeg(),
+                dict(DEFAULT, test=False, site="https://example.org", user="operator"),
+            )
+            j["copies"] = 1
+            s.save(j, "Render")
+            with patch(
+                "station.requests.post", side_effect=requests.ConnectTimeout
+            ) as post:
+                s.process(j, "password", driver, defer=True)
+                post.assert_not_called()
+                self.assertEqual(len(driver.files), 1)
+                with self.assertRaises(requests.ConnectTimeout):
+                    s.process(j, "password", driver)
+            s.db.close()
+            s = Station(folder)
+            j = s.rows()[0]
+            self.assertEqual(j["stage"], "Publish")
+            with (
+                patch("station.requests.post") as post,
+                patch("station.requests.get") as get,
+            ):
+                post.return_value.status_code = 201
+                url = "https://example.org/" + j["id"] + ".jpg"
+                post.return_value.json.return_value = {"source_url": url, "id": 5}
+                get.return_value.status_code = 200
+                get.return_value.content = (
+                    s.root / j["id"] / (j["id"] + ".jpg")
+                ).read_bytes()
+                s.process(j, "password", driver)
+                self.assertEqual(len(driver.files), 2)
+                with Image.open(driver.files[-1]) as qr:
+                    self.assertEqual(zxingcpp.read_barcode(qr).text, url)
+            s.db.close()
+
+    def test_reprint(self):
+        with tempfile.TemporaryDirectory() as folder:
+            s = Station(folder)
+            original = s.ingest(jpeg(), DEFAULT)
+            original["copies"] = 1
+            s.save(original, "Render")
+            s.process(original)
+            repeat = s.reprint(original, 4)
+            driver = printers.Proof()
+            with patch("station.upload") as upload:
+                s.process(repeat, driver=driver)
+                upload.assert_not_called()
+            self.assertEqual(repeat["stage"], "Done")
+            self.assertEqual(len(driver.files), 5)
+            with Image.open(driver.files[-1]) as qr:
+                self.assertEqual(zxingcpp.read_barcode(qr).text, original["url"])
+            self.assertNotEqual(repeat["id"], original["id"])
+            self.assertEqual(repeat["capture"], original["id"])
+            (s.root / original["id"] / (original["id"] + "-QR.png")).write_bytes(
+                b"invalid"
+            )
+            with self.assertRaises(ValueError):
+                s.reprint(original, 1)
+            s.db.close()

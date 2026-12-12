@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 import requests
 from PIL import Image
 
+import calibration
 import imaging
 import printers
 
@@ -29,7 +30,7 @@ def upload(path, opts, password):
     site = opts["site"].rstrip("/")
     if urlsplit(site).scheme != "https" or not password or not opts["user"]:
         raise ValueError("Check WordPress settings")
-    name = path.parent.name + ".jpg"
+    name = path.name
     r = requests.post(
         site + "/wp-json/wp/v2/media",
         data=path.read_bytes(),
@@ -44,19 +45,51 @@ def upload(path, opts, password):
     if r.status_code != 201:
         raise RuntimeError("WordPress returned HTTP " + str(r.status_code))
     record = r.json()
-    return record["id"], record["source_url"]
+    return record["id"], original_url(record, name)
 
 
-def verify(path, url):
-    if urlsplit(url).scheme != "https" or urlsplit(url).username:
-        raise ValueError("Unsafe download URL")
+def original_url(record, name):
+    url = record["source_url"]
+    if record.get("media_details", {}).get("original_image") == name:
+        return url.rsplit("/", 1)[0] + "/" + name
+    return url
+
+
+def verify(path, url, site):
+    loc = urlsplit(url)
+    expected = urlsplit(site)
+    if (
+        loc.scheme != "https"
+        or loc.netloc.lower() != expected.netloc.lower()
+        or loc.username is not None
+        or loc.path.split("/")[-1] != path.name
+        or loc.fragment
+        or loc.query
+    ):
+        raise ValueError("WordPress domain or filename mismatch")
     res = requests.get(url, timeout=(5, 20), allow_redirects=False)
     if res.status_code != 200:
         raise RuntimeError("Public download unavailable")
-    ref = Image.open(path).convert("RGB").resize((32, 32))
-    test = imaging.load(io.BytesIO(res.content), True).resize((32, 32))
-    if sum(abs(a - b) for a, b in zip(ref.tobytes(), test.tobytes())) / 3072 > 6:
-        raise ValueError("Image mismatch")
+    if res.content != path.read_bytes():
+        raise ValueError("Image mismatch. Disable WordPress recompression.")
+
+
+def reconcile(job, password):
+    opts = job["options"]
+    site = opts["site"].rstrip("/")
+    r = requests.get(
+        site + "/wp-json/wp/v2/media",
+        params={"slug": job["id"]},
+        auth=(opts["user"], password),
+        timeout=(5, 15),
+        allow_redirects=False,
+    )
+    if r.status_code != 200:
+        raise RuntimeError("Cannot reconcile WordPress upload")
+    matches = [item for item in r.json() if item.get("slug") == job["id"]]
+    if len(matches) == 1:
+        return matches[0]["id"], original_url(matches[0], job["id"] + ".jpg")
+    raise RuntimeError("Check WordPress for the capture ID before retrying")
 
 
 class Station:
@@ -101,7 +134,9 @@ class Station:
             folder = self.root / code
             folder.mkdir()
             atomic(folder / "original.jpg", raw)
-            imaging.load(io.BytesIO(raw), True)
+            thumb = imaging.load(io.BytesIO(raw), True)
+            thumb.thumbnail((144, 100))
+            thumb.save(folder / "thumb.jpg")
             job = dict(id=code, stage="Review", options=options, digest=digest)
             with self.db:
                 self.db.execute(
@@ -109,12 +144,62 @@ class Station:
                 )
             return job
 
-    def process(self, j, password="", driver=None, wait=120):
+    def reprint(self, original, n, pool=None, profiles=None):
+        if original["stage"] != "Done" or type(n) != int or not 1 <= n <= 99:
+            raise ValueError("Select a completed capture and 1–99 copies")
+        capture = original.get("capture", original["id"])
+        options = dict(original["options"])
+        if pool is not None:
+            options["pool"] = pool
+        if profiles is not None:
+            options["profiles"] = profiles
+        job = {k: original[k] for k in ("url", "hash", "web_hash", "qr_hash")}
+        job.update(
+            id=uuid.uuid4().hex,
+            capture=capture,
+            stage="Photo",
+            copies=n,
+            options=options,
+        )
+        self.check_pair(job)
+        with self.lock, self.db:
+            self.db.execute(
+                "insert into jobs values(?,?,?)", (job["id"], None, json.dumps(job))
+            )
+        return job
+
+    def check_pair(self, j):
+        code = j.get("capture", j["id"])
+        for suffix, key in (
+            ("-photo.jpg", "hash"),
+            (".jpg", "web_hash"),
+            ("-QR.png", "qr_hash"),
+        ):
+            if (
+                hashlib.sha256(
+                    (self.root / code / (code + suffix)).read_bytes()
+                ).hexdigest()
+                != j[key]
+            ):
+                raise ValueError("Capture assets changed. Reprint held.")
+
+    def process(self, j, password="", driver=None, wait=120, defer=False):
         o = j["options"]
-        folder = self.root / j["id"]
-        photo = folder / "photo.jpg"
-        qr = folder / "qr.png"
+        code = j.get("capture", j["id"])
+        if "capture" in j:
+            self.check_pair(j)
+        folder = self.root / code
+        photo = folder / (code + "-photo.jpg")
+        web = folder / (code + ".jpg")
+        qr = folder / (code + "-QR.png")
         if j["stage"] == "Render":
+            if (
+                hashlib.sha256((folder / "original.jpg").read_bytes()).hexdigest()
+                != j["digest"]
+            ):
+                raise ValueError("Original changed")
+            if not j.get("portrait", {"approved": True})["approved"]:
+                raise ValueError("Portrait requires review")
             im = imaging.load(folder / "original.jpg")
             graphic = (
                 Image.open(self.root / o["overlay"]).convert("RGBA")
@@ -126,49 +211,99 @@ class Station:
                 buf, "JPEG", quality=96, subsampling=0, dpi=(300, 300)
             )
             atomic(photo, buf.getvalue())
-            self.save(j, "Publish")
+            j["hash"] = hashlib.sha256(buf.getvalue()).hexdigest()
+            buf = io.BytesIO()
+            imaging.render(imaging.crop(im, o, web=True), o, graphic).save(
+                buf, "JPEG", quality=92, subsampling=0
+            )
+            atomic(web, buf.getvalue())
+            j["web_hash"] = hashlib.sha256(buf.getvalue()).hexdigest()
+            self.save(j, "Photo")
+        if hashlib.sha256(photo.read_bytes()).hexdigest() != j["hash"]:
+            raise ValueError("Edited file changed")
+        if j["stage"] in ("Photo", "Waiting Photo"):
+            self.print_job(j, driver, photo, "Photo", wait)
+            if defer and not o["test"] and "capture" not in j:
+                return
+        if hashlib.sha256(web.read_bytes()).hexdigest() != j["web_hash"]:
+            raise ValueError("Web export changed")
         if j["stage"] == "Publish":
             if o["test"]:
-                j["url"] = photo.as_uri()
+                j["url"] = web.as_uri()
             else:
                 if not password:
                     raise ValueError("Enter WordPress application password")
                 self.save(j, "Check upload")
-                j["media"], j["url"] = upload(photo, o, password)
+                try:
+                    j["media"], j["url"] = upload(web, o, password)
+                except (requests.ConnectTimeout, requests.ConnectionError) as exc:
+                    # Retry only failures known to precede a connection.
+                    if (
+                        isinstance(exc, requests.ConnectTimeout)
+                        or "Failed to establish a new connection" in str(exc)
+                        or "Failed to resolve" in str(exc)
+                    ):
+                        self.save(j, "Publish")
+                    raise
+            self.save(j, "Verify")
+        elif j["stage"] == "Check upload":
+            if not password:
+                raise ValueError("Enter WordPress application password")
+            j["media"], j["url"] = reconcile(j, password)
             self.save(j, "Verify")
         if j["stage"] == "Verify":
             if not o["test"]:
-                verify(photo, j["url"])
-            imaging.sheet(j["url"], o["size"], j["id"]).save(qr, dpi=(300, 300))
-            self.save(j, "Photo")
+                verify(web, j["url"], o["site"])
+            page = imaging.sheet(j["url"], o["size"], code)
+            thumb = Image.open(photo)
+            thumb.thumbnail((page.width // 5, page.height // 9))
+            page.paste(
+                thumb, ((page.width - thumb.width) // 2, int(page.height * 0.025))
+            )
+            page.save(qr, dpi=(300, 300))
+            j["qr_hash"] = hashlib.sha256(qr.read_bytes()).hexdigest()
+            self.save(j, "QR")
+        if j["stage"] in ("QR", "Waiting QR"):
+            if hashlib.sha256(qr.read_bytes()).hexdigest() != j["qr_hash"]:
+                raise ValueError("QR file changed")
+            self.print_job(j, driver, qr, "QR", wait)
+
+    def print_job(self, j, driver, path, kind, wait):
+        o = j["options"]
         driver = driver or printers.backend(o["test"])
-        for kind, path, n, after in [
-            ("Photo", photo, j["copies"], "QR"),
-            ("QR", qr, 1, "Done"),
-        ]:
-            if j["stage"] == kind:
-                with self.dispatch:
-                    counts = driver.counts(o["pool"], o["size"])
-                    name = (
-                        printers.choose(counts, self.last)
-                        if kind == "Photo"
-                        else j["printer"]
-                    )
+        if j["stage"] == kind:
+            with self.dispatch:
+                counts = driver.counts(o["pool"], o["size"])
+                if kind == "Photo":
+                    name = printers.choose(counts, self.last)
+                    j["printer"] = name
+                    profile = o.get("profiles", {}).get(name, {}).get(o["size"])
+                    if profile:
+                        corrected = calibration.correct(
+                            Image.open(path).convert("RGB"), profile
+                        )
+                        path = path.with_name(j["id"] + "-print.png")
+                        corrected.save(path, dpi=(300, 300))
+                else:
+                    name = j["printer"]
                     if name not in counts:
                         raise RuntimeError("Assigned printer unavailable")
-                    j["printer"] = name
-                    self.save(j, "Check " + kind)
-                    j[kind] = driver.submit(name, path, n)
-                    if kind == "Photo":
-                        self.last = name
-                    self.save(j, "Waiting " + kind)
-            if j["stage"] == "Waiting " + kind:
-                end = time.monotonic() + wait
-                while True:
-                    state = driver.state(j["printer"], j[kind])
-                    if state == "done":
-                        break
-                    if state == "failed" or time.monotonic() >= end:
-                        raise RuntimeError("Check physical output")
-                    time.sleep(0.6)
-                self.save(j, after)
+                j[kind + "Submitted"] = time.time_ns()
+                self.save(j, "Check " + kind)
+                j[kind] = driver.submit(
+                    name, path, j["copies"] if kind == "Photo" else 1
+                )
+                if kind == "Photo":
+                    self.last = name
+                self.save(j, "Waiting " + kind)
+        end = time.monotonic() + wait
+        while True:
+            state = driver.state(j["printer"], j[kind])
+            if state == "done":
+                break
+            if state == "failed" or time.monotonic() >= end:
+                raise RuntimeError("Check physical output")
+            time.sleep(0.6)
+        self.save(
+            j, ("QR" if "capture" in j else "Publish") if kind == "Photo" else "Done"
+        )

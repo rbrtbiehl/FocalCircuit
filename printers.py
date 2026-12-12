@@ -114,7 +114,7 @@ class Cups:
         return self.c.printFile(
             name,
             str(path),
-            path.parent.name[:8] + path.stem,
+            path.stem,
             {**self.options[name], "copies": str(n)},
         )
 
@@ -193,9 +193,7 @@ class Windows:
                     ("flags", ct.c_uint),
                 ]
 
-            info = DocInfo(
-                ct.sizeof(DocInfo), path.parent.name[:8] + path.stem, None, None, 0
-            )
+            info = DocInfo(ct.sizeof(DocInfo), path.stem, None, None, 0)
             gdi = ct.WinDLL("gdi32", use_last_error=True)
             handle = ct.c_void_p(dc.GetHandleOutput())
             job = gdi.StartDocW(handle, ct.byref(info))

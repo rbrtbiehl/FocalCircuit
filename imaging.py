@@ -5,7 +5,16 @@ import math
 
 import qrcode
 import requests
-from PIL import Image, ImageCms, ImageDraw, ImageEnhance, ImageFont, ImageOps, ImageStat
+from PIL import (
+    Image,
+    ImageCms,
+    ImageDraw,
+    ImageEnhance,
+    ImageFilter,
+    ImageFont,
+    ImageOps,
+    ImageStat,
+)
 
 LIMITS = dict(exposure=50, warmth=10, tint=10, contrast=10, saturation=10)
 NEUTRAL = dict.fromkeys(LIMITS, 0)
@@ -32,11 +41,14 @@ def load(source, small=False):
         return im
 
 
-def crop(im, opts, small=False):
+def crop(im, opts, small=False, web=False):
     dims = SIZES[opts["size"]]
     if im.width > im.height:
         dims = dims[::-1]
-    if small:
+    if web:
+        factor = min(4096 / max(dims), im.width / dims[0], im.height / dims[1])
+        dims = tuple(max(1, round(n * factor)) for n in dims)
+    elif small:
         dims = tuple(n // 2 for n in dims)
     return ImageOps.fit(
         im, dims, Image.Resampling.LANCZOS, centering=(opts.get("pan", 50) / 100,) * 2
@@ -55,6 +67,37 @@ def render(im, o, graphic=None):
     )
     out = ImageEnhance.Contrast(out).enhance(1 + o["contrast"] / 100)
     out = ImageEnhance.Color(out).enhance(1 + o["saturation"] / 100)
+    shadows = o.get("shadows", 0) / 100
+    highlights = o.get("highlights", 0) / 100
+    if shadows or highlights:
+        curve = [
+            max(
+                0,
+                min(
+                    255,
+                    round(
+                        i
+                        + 160
+                        * (i / 255)
+                        * (1 - i / 255)
+                        * (shadows * (1 - i / 255) + highlights * i / 255)
+                    ),
+                ),
+            )
+            for i in range(256)
+        ]
+        out = out.point(curve * 3)
+    if o.get("vibrance"):
+        mask = ImageOps.invert(out.convert("HSV").getchannel("S"))
+        out = Image.composite(
+            ImageEnhance.Color(out).enhance(1 + o["vibrance"] / 100), out, mask
+        )
+    if o.get("sharpness"):
+        out = out.filter(
+            ImageFilter.UnsharpMask(
+                radius=max(im.size) / 1600, percent=o["sharpness"], threshold=3
+            )
+        )
     if graphic is not None:
         scale = min(
             out.width * o["width"] / 100 / graphic.width, out.height / graphic.height
@@ -99,11 +142,15 @@ def validate(data):
 
 
 def advise(im, key, model):
+    prompt = f"Give subtle natural photo corrections. Protect highlights and intentional lighting. Return only JSON of integer deltas. Absolute limits {LIMITS}. Exposure is hundredths of a stop, positive warmth adds red and reduces blue, positive tint reduces green. Use zeros if unsure."
+    return validate(vision(im, key, model, prompt))
+
+
+def vision(im, key, model, prompt):
     preview = im.copy()
     preview.thumbnail((768, 768))
     buf = io.BytesIO()
     preview.save(buf, "JPEG", quality=80)
-    prompt = f"Give subtle natural photo corrections. Protect highlights and intentional lighting. Return only JSON of integer deltas. Absolute limits {LIMITS}. Exposure is hundredths of a stop, positive warmth adds red and reduces blue, positive tint reduces green. Use zeros if unsure."
     res = requests.post(
         "https://api.openai.com/v1/chat/completions",
         headers={"Authorization": "Bearer " + key},
@@ -130,7 +177,7 @@ def advise(im, key, model):
         allow_redirects=False,
     )
     res.raise_for_status()
-    return validate(json.loads(res.json()["choices"][0]["message"]["content"]))
+    return json.loads(res.json()["choices"][0]["message"]["content"])
 
 
 def sheet(url, size, code):
@@ -146,9 +193,8 @@ def sheet(url, size, code):
     page.paste(stamp, ((width - stamp.width) // 2, (height - stamp.height) // 2))
     draw = ImageDraw.Draw(page)
     for label, frac, pt in [
-        ("FocalCircuit", 0.12, 66),
         ("Scan to download your photo", 0.81, 49),
-        (code[:8].upper(), 0.88, 38),
+        (code.upper(), 0.88, 34),
     ]:
         try:
             font = ImageFont.truetype("DejaVuSans.ttf", pt)

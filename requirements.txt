@@ -5,3 +5,4 @@ qrcode>=7.4,<9
 gphoto2==2.6.4; sys_platform=="linux"
 pycups>=2.0.1; sys_platform=="linux"
 pywin32>=306; sys_platform=="win32"
+mediapipe==1.4.0

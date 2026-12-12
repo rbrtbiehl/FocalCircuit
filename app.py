@@ -7,12 +7,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image
-from PySide6.QtCore import QLockFile, Qt, QUrl, Signal
+from PySide6.QtCore import QLockFile, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QComboBox,
+    QDialog,
     QFileDialog,
     QHBoxLayout,
     QInputDialog,
@@ -33,6 +34,7 @@ from PySide6.QtWidgets import (
 )
 
 import imaging
+import portrait
 import printers
 from camera import Camera
 from station import Station, atomic
@@ -40,6 +42,11 @@ from station import Station, atomic
 BASE = Path(__file__).resolve().parent
 DEFAULT = {
     **imaging.NEUTRAL,
+    "shadows": 0,
+    "highlights": 0,
+    "vibrance": 0,
+    "sharpness": 0,
+    "profiles": {},
     "size": "4x6",
     "pan": 50,
     "width": 30,
@@ -140,6 +147,9 @@ class View(QLabel):
             )
 
 
+COLOR_KEYS = (*imaging.NEUTRAL, "shadows", "highlights", "vibrance", "sharpness")
+
+
 class Window(QMainWindow):
     result = Signal(object, object, object)
 
@@ -160,6 +170,12 @@ class Window(QMainWindow):
         self.raw = self.graphic = None
         self.revision = 0
         self.active = set()
+        self.delivery = ThreadPoolExecutor(2)
+        self.retry = {}
+        self.profiles = self.preset.get("profiles", {})
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.drain)
+        self.timer.start(1800)
         self.workers = ThreadPoolExecutor(4)
         self.intake = ThreadPoolExecutor(1)
         self.result.connect(self.finish)
@@ -207,11 +223,14 @@ class Window(QMainWindow):
         self.note.setWordWrap(True)
         left.addWidget(self.note)
         self.jobs = QListWidget()
-        self.jobs.setFixedHeight(126)
+        self.jobs.setFixedHeight(145)
+        self.jobs.setIconSize(QSize(66, 46))
+        self.jobs.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.jobs.itemClicked.connect(self.select)
         row(
             left,
-            label("JOB HISTORY"),
+            button("Print queue", self.queue_manager),
+            button("Reprint…", self.reprint),
             button("Resume / reconcile", self.resume),
             button("New test shot", self.demo),
         )
@@ -233,6 +252,10 @@ class Window(QMainWindow):
         edit = tab("Develop")
         ai = tab("AI color")
         setup = tab("Output")
+        self.ai = combo(["Fixed profile", "Local Auto", "AI Suggest", "AI Auto"])
+        self.ai.setCurrentIndex(self.preset.get("auto", 0))
+        self.ai.currentIndexChanged.connect(self.mode_change)
+        edit.addWidget(self.ai)
         self.size = combo(list(imaging.SIZES))
         self.size.setCurrentText(self.opts["size"])
         self.size.currentTextChanged.connect(lambda v: self.change("size", v))
@@ -240,18 +263,27 @@ class Window(QMainWindow):
         before.pressed.connect(lambda: self.draw(True))
         before.released.connect(self.draw)
         row(edit, self.size, before)
+        self.histogram = QLabel()
+        self.histogram.setFixedHeight(60)
+        edit.addWidget(self.histogram)
+        edit.addWidget(label("LIGHT   /   COLOR"))
         self.sliders = {}
         for k, caption, lo, hi in [
             ("pan", "Crop position", 0, 100),
             ("exposure", "Exposure × .01 EV", -150, 150),
+            ("shadows", "Shadows", -100, 100),
+            ("highlights", "Highlights", -100, 100),
             ("warmth", "Warmth", -50, 50),
             ("tint", "Tint", -50, 50),
             ("contrast", "Contrast", -70, 70),
+            ("vibrance", "Vibrance", -100, 100),
+            ("sharpness", "Sharpen", 0, 150),
             ("saturation", "Saturation", -100, 100),
             ("width", "Overlay size", 1, 100),
             ("opacity", "Opacity", 0, 100),
         ]:
             if k == "width":
+                edit.addWidget(label("GRAPHIC   /   OVERLAY"))
                 row(
                     edit,
                     button("Load PNG", self.overlay),
@@ -274,16 +306,26 @@ class Window(QMainWindow):
                 row(
                     edit,
                     button("Auto tone", self.tone),
-                    button("Reset color", lambda: self.apply(imaging.NEUTRAL)),
+                    button(
+                        "Reset color",
+                        lambda: self.apply(
+                            dict(
+                                imaging.NEUTRAL,
+                                shadows=0,
+                                highlights=0,
+                                vibrance=0,
+                                sharpness=0,
+                            )
+                        ),
+                    ),
                 )
         edit.addWidget(button("Save as capture preset", self.save_preset))
         edit.addStretch()
-        self.ai = combo(["Off", "Suggest", "Auto"])
+
         self.key = QLineEdit()
         self.key.setEchoMode(QLineEdit.Password)
         self.model = QLineEdit("gpt-4.1-mini")
         for text, w in [
-            ("OpenAI • session only", self.ai),
             ("Vision model", self.model),
             ("API key", self.key),
         ]:
@@ -323,6 +365,13 @@ class Window(QMainWindow):
         setup.addWidget(button("Discover printers", self.discover))
         setup.addWidget(button("Check media and queues", self.check))
         setup.addWidget(button("Apply output settings", self.configure))
+        setup.addWidget(button("Match printers…", self.match))
+        self.quality = label("")
+        self.quality.setWordWrap(True)
+        side.addWidget(self.quality)
+        self.override = button("Approve flagged portrait", self.allow)
+        self.override.hide()
+        side.addWidget(self.override)
         self.copies = QSpinBox()
         self.copies.setRange(1, 99)
         row(side, label("Photo copies"), self.copies, label("+ 1 QR sheet"))
@@ -333,8 +382,10 @@ class Window(QMainWindow):
         self.refresh()
         self.next_job()
 
-    def run(self, fn, success, failure=None, intake=False):
-        future = (self.intake if intake else self.workers).submit(fn)
+    def run(self, fn, success, failure=None, intake=False, delivery=False):
+        future = (
+            self.delivery if delivery else self.intake if intake else self.workers
+        ).submit(fn)
         future.add_done_callback(lambda f: self.result.emit(f, success, failure))
 
     def finish(self, f, success, failure):
@@ -347,12 +398,9 @@ class Window(QMainWindow):
                 self.note.setText("Check station • " + str(ex)[:160])
 
     def open_folder(self):
-        item = self.jobs.currentItem()
-        QDesktopServices.openUrl(
-            QUrl.fromLocalFile(
-                str(self.root / (item.data(Qt.UserRole) if item else ""))
-            )
-        )
+        j = self.get_selected()
+        folder = self.root / j.get("capture", j["id"]) if j else self.root
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
     def usb(self):
         if sys.platform == "win32":
@@ -443,7 +491,8 @@ class Window(QMainWindow):
             item = QListWidgetItem(
                 "   •   ".join(
                     [
-                        j["id"][:8].upper(),
+                        j.get("capture", j["id"])[:8].upper()
+                        + ("  ↻" if "capture" in j else ""),
                         o["size"],
                         "Test" if o["test"] else "Live",
                         j["stage"],
@@ -453,12 +502,25 @@ class Window(QMainWindow):
                 )
             )
             item.setData(Qt.UserRole, j["id"])
+            folder = self.root / j.get("capture", j["id"])
+            item.setIcon(QIcon(str(folder / "thumb.jpg")))
+            item.setToolTip(
+                j["id"]
+                + "   "
+                + (
+                    time.strftime("%H:%M:%S", time.localtime(j["PhotoSubmitted"] / 1e9))
+                    if "PhotoSubmitted" in j
+                    else ""
+                )
+            )
             self.jobs.addItem(item)
             if j["id"] == selected:
                 self.jobs.setCurrentItem(item)
 
     def next_job(self):
         self.current = None
+        self.quality.clear()
+        self.override.hide()
         self.revision += 1
         self.send.setEnabled(False)
         self.skip.setEnabled(False)
@@ -489,6 +551,8 @@ class Window(QMainWindow):
 
     def review(self, j):
         self.current = j
+        self.quality.setText("Checking portrait…")
+        self.override.hide()
         self.revision += 1
         self.raw = None
         self.send.setEnabled(False)
@@ -497,7 +561,7 @@ class Window(QMainWindow):
         self.title.setText("Review  /  " + j["id"][:8].upper())
         self.view.photo = None
         self.view.setText("Loading…")
-        self.opts = j["options"].copy()
+        self.opts = {**DEFAULT, **j["options"]}
         if not self.preset["test"] and not self.opts.get("demo"):
             self.opts.update(
                 {k: self.preset[k] for k in ("site", "pool", "test", "user")}
@@ -512,13 +576,52 @@ class Window(QMainWindow):
                 return
             self.raw = im
             self.set_graphic(self.opts["overlay"])
-            self.send.setEnabled(True)
-            if self.ai.currentIndex() and not self.opts.get("demo"):
-                self.analyze()
+            if self.opts.get("demo"):
+                self.quality.setText("Test pattern • portrait check skipped")
+                self.send.setEnabled(True)
+            else:
+                self.screen()
+            self.adjust()
 
         self.run(
             lambda: imaging.load(self.root / j["id"] / "original.jpg", True), loaded
         )
+
+    def screen(self):
+        token = object()
+        self.screening = token
+        j = self.current
+        self.send.setEnabled(False)
+        self.override.hide()
+        self.quality.setText("Checking eyes and gaze…")
+        im = imaging.crop(self.raw, self.opts, True)
+
+        def done(result):
+            if j is not self.current or token is not self.screening:
+                return
+            n, flags = result
+            self.send.setEnabled(not flags)
+            self.override.setVisible(bool(flags))
+            self.quality.setText(
+                ("HOLD • " + " / ".join(flags))
+                if flags
+                else f"{n} face(s) • No blink or gaze warning"
+            )
+            self.quality.setStyleSheet("color:#ffc886" if flags else "color:#a9e4cc")
+            j["portrait"] = {"count": n, "flags": flags, "approved": not flags}
+
+        self.run(
+            lambda: portrait.check(im),
+            done,
+            lambda ex: done((0, ["Check unavailable • inspect eyes manually"])),
+        )
+
+    def allow(self):
+        if self.current and self.current.get("portrait"):
+            self.current["portrait"]["approved"] = True
+            self.override.hide()
+            self.quality.setText("Portrait approved by operator")
+            self.send.setEnabled(True)
 
     def sync(self):
         self.size.blockSignals(True)
@@ -535,6 +638,8 @@ class Window(QMainWindow):
 
     def change(self, key, value):
         self.opts[key] = value
+        if key in ("size", "pan") and self.raw and not self.opts.get("demo"):
+            self.screen()
         self.revision += 1
         self.draw()
 
@@ -551,8 +656,24 @@ class Window(QMainWindow):
     def draw(self, original=False):
         if self.raw:
             im = imaging.crop(self.raw, self.opts, True)
-            self.view.display(
-                im if original else imaging.render(im, self.opts, self.graphic)
+            out = im if original else imaging.render(im, self.opts, self.graphic)
+            self.view.display(out)
+            from PIL import ImageDraw
+
+            hist = Image.new("RGB", (320, 56), "#1b2035")
+            d = ImageDraw.Draw(hist)
+            levels = out.convert("L").histogram()
+            peak = max(levels)
+            for i, n in enumerate(levels):
+                d.line(
+                    (i * 1.25, 55, i * 1.25, 55 - 52 * (n / peak) ** 0.4),
+                    fill="#a9b8ff",
+                    width=2,
+                )
+            self.histogram.setPixmap(
+                QPixmap.fromImage(
+                    QImage(hist.tobytes(), 320, 56, 960, QImage.Format_RGB888).copy()
+                )
             )
 
     def overlay(self):
@@ -593,15 +714,50 @@ class Window(QMainWindow):
             self.revision += 1
             self.draw()
 
+    def mode_change(self, index):
+        self.preset["auto"] = index
+        atomic(self.settings, json.dumps(self.preset).encode())
+        if self.raw:
+            self.apply({k: self.preset[k] for k in COLOR_KEYS})
+            self.adjust()
+
+    def adjust(self):
+        if self.ai.currentIndex() == 1:
+            preview = imaging.render(imaging.crop(self.raw, self.opts, True), self.opts)
+            deltas = imaging.local(preview)
+            self.apply(
+                {
+                    k: max(
+                        self.sliders[k][0].minimum(),
+                        min(self.sliders[k][0].maximum(), self.opts[k] + v),
+                    )
+                    for k, v in deltas.items()
+                }
+            )
+        elif self.ai.currentIndex() >= 2 and not self.opts.get("demo"):
+            if not self.key.text():
+                self.note.setText("AI needs a session key • using fixed profile")
+            else:
+                self.analyze()
+
     def save_preset(self):
         for k in self.opts:
-            if k not in ("site", "user", "test", "pool"):
+            if k in (
+                *COLOR_KEYS,
+                "size",
+                "pan",
+                "overlay",
+                "width",
+                "opacity",
+                "x",
+                "y",
+            ):
                 self.preset[k] = self.opts[k]
         atomic(self.settings, json.dumps(self.preset).encode())
         self.note.setText("Preset saved for future captures")
 
     def analyze(self):
-        if not self.raw or not self.key.text() or not self.ai.currentIndex():
+        if not self.raw or not self.key.text() or self.ai.currentIndex() < 2:
             self.advice.setText("Select a mode, enter a key and load a photo.")
             return
         rev = self.revision
@@ -614,7 +770,7 @@ class Window(QMainWindow):
             if (
                 rev != self.revision
                 or self.key.text() != key
-                or not self.ai.currentIndex()
+                or self.ai.currentIndex() < 2
             ):
                 return
             if time.monotonic() - start > 5:
@@ -624,7 +780,7 @@ class Window(QMainWindow):
                 "Suggested changes  •  "
                 + "   ".join(f"{k} {v:+}" for k, v in data.items())
             )
-            if self.ai.currentIndex() == 2:
+            if self.ai.currentIndex() == 3:
                 self.accept()
 
         def failed(ex):
@@ -635,7 +791,7 @@ class Window(QMainWindow):
 
     def accept(self):
         rev, data = getattr(self, "suggestion", (-1, {}))
-        if rev == self.revision and self.ai.currentIndex():
+        if rev == self.revision and self.ai.currentIndex() >= 2:
             self.apply(
                 {
                     k: max(
@@ -700,20 +856,41 @@ class Window(QMainWindow):
             self.next_job()
 
     def confirm(self):
-        if not self.current or not self.raw:
+        if not self.current or not self.raw or not self.send.isEnabled():
             return
         j = self.current
+        self.opts["profiles"] = json.loads(json.dumps(self.profiles))
         j.update(options=self.opts.copy(), copies=self.copies.value())
         self.station.save(j, "Render")
         self.launch(j)
         self.next_job()
+
+    def drain(self):
+        if self.preset["test"] or not self.password.text():
+            return
+        for j in reversed(self.station.rows()):
+            if (
+                j["stage"] not in ("Publish", "Verify", "Check upload")
+                or j["options"]["test"]
+            ):
+                continue
+            if j["id"] in self.active or self.retry.get(j["id"], 0) > time.monotonic():
+                continue
+            if (
+                j["options"]["site"] != self.preset["site"]
+                or j["options"]["user"] != self.preset["user"]
+            ):
+                continue
+            self.retry[j["id"]] = time.monotonic() + 30
+            self.launch(j)
+            break
 
     def launch(self, j):
         if j["id"] in self.active:
             return
         if (
             not j["options"]["test"]
-            and j["stage"] in ("Render", "Publish")
+            and j["stage"] in ("Render", "Publish", "Check upload")
             and (
                 self.site.text().strip() != j["options"]["site"]
                 or self.user.text() != j["options"]["user"]
@@ -731,13 +908,169 @@ class Window(QMainWindow):
             self.note.setText(j["id"][:8] + " • " + message)
 
         self.run(
-            lambda: self.station.process(j, password),
+            lambda: self.station.process(j, password, defer=True),
             lambda _: end(j["stage"]),
             lambda ex: end(j["stage"] + " • " + str(ex)[:130]),
+            delivery=j["stage"] in ("Publish", "Verify", "Check upload"),
         )
 
-    def resume(self):
-        j = self.get_selected()
+    def reprint(self, j=None):
+        j = j or self.get_selected()
+        if not j or j["stage"] != "Done":
+            self.note.setText("Select a completed photo to reprint.")
+            return
+        if not j["options"]["test"] and self.preset["test"]:
+            QMessageBox.information(
+                self,
+                "Live printer required",
+                "Apply live Output settings before reprinting this event.",
+            )
+            return
+        code = j.get("capture", j["id"])
+        n, ok = QInputDialog.getInt(
+            self,
+            "Reprint • " + code[:8],
+            ("Test proof" if j["options"]["test"] else "Print now")
+            + " • "
+            + j["options"]["size"]
+            + " photos plus ONE matching QR sheet",
+            1,
+            1,
+            99,
+        )
+        if ok:
+            try:
+                self.launch(
+                    self.station.reprint(
+                        j, n, self.preset["pool"], json.loads(json.dumps(self.profiles))
+                    )
+                )
+            except Exception as ex:
+                QMessageBox.warning(self, "Reprint held", str(ex))
+
+    def queue_manager(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("FocalCircuit   /   Print queue")
+        dialog.resize(980, 620)
+        box = QVBoxLayout(dialog)
+        search = QLineEdit()
+        search.setPlaceholderText("Find capture ID, printer, stage or job ID")
+        status = combo(["All jobs", "In progress", "Completed", "Reprints"])
+        row(box, search, status)
+        jobs = QListWidget()
+        jobs.setIconSize(QSize(100, 75))
+        box.addWidget(jobs)
+        info = label("Select a capture")
+        info.setWordWrap(True)
+        info.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        box.addWidget(info)
+
+        def selection():
+            item = jobs.currentItem()
+            if item:
+                return next(
+                    (
+                        j
+                        for j in self.station.rows()
+                        if j["id"] == item.data(Qt.UserRole)
+                    ),
+                    None,
+                )
+
+        def details():
+            j = selection()
+            if not j:
+                return
+            code = j.get("capture", j["id"])
+            info.setText(
+                f"Capture {code}   •   Job {j['id']}\nPhoto spool {j.get('Photo', '–')}   •   QR spool {j.get('QR', '–')}   •   {j.get('url', 'Awaiting delivery')}"
+            )
+            repeat.setEnabled(j["stage"] == "Done")
+
+        def fill():
+            selected = jobs.currentItem()
+            previous = selected.data(Qt.UserRole) if selected else None
+            scroll = jobs.verticalScrollBar().value()
+            jobs.clear()
+            repeat.setEnabled(False)
+            info.setText("Select a capture")
+            for j in self.station.rows():
+                stage = j["stage"]
+                if not (
+                    True,
+                    stage not in ("Done", "Skipped"),
+                    stage == "Done",
+                    "capture" in j,
+                )[status.currentIndex()]:
+                    continue
+                code = j.get("capture", j["id"])
+                when = (
+                    time.strftime("%H:%M:%S", time.localtime(j["PhotoSubmitted"] / 1e9))
+                    if "PhotoSubmitted" in j
+                    else "Pending"
+                )
+                text = "   •   ".join(
+                    (
+                        code[:12].upper(),
+                        when,
+                        "Reprint" if "capture" in j else "Original",
+                        "TEST" if j["options"]["test"] else "LIVE",
+                        j["options"]["size"],
+                        str(j.get("copies", "–")) + " copies",
+                        j.get("printer", "Unassigned"),
+                        stage,
+                    )
+                )
+                if search.text().lower() not in (text + code + j["id"]).lower():
+                    continue
+                item = QListWidgetItem(QIcon(str(self.root / code / "thumb.jpg")), text)
+                item.setData(Qt.UserRole, j["id"])
+                jobs.addItem(item)
+                if j["id"] == previous:
+                    jobs.setCurrentItem(item)
+            jobs.verticalScrollBar().setValue(scroll)
+
+        repeat = button(
+            "Reprint photos + QR",
+            lambda: self.reprint(selection()) if selection() else None,
+            True,
+        )
+        row(
+            box,
+            button(
+                "Resume / reconcile",
+                lambda: self.resume(selection()) if selection() else None,
+            ),
+            button(
+                "Open capture",
+                lambda: (
+                    QDesktopServices.openUrl(
+                        QUrl.fromLocalFile(
+                            str(
+                                self.root
+                                / selection().get("capture", selection()["id"])
+                            )
+                        )
+                    )
+                    if selection()
+                    else None
+                ),
+            ),
+            repeat,
+        )
+        jobs.currentItemChanged.connect(details)
+        search.textChanged.connect(fill)
+        status.currentIndexChanged.connect(fill)
+        timer = QTimer(dialog)
+        timer.timeout.connect(fill)
+        timer.start(2000)
+        fill()
+        dialog.exec()
+        timer.stop()
+        dialog.deleteLater()
+
+    def resume(self, j=None):
+        j = j or self.get_selected()
         if (
             not j
             or j["id"] in self.active
@@ -772,7 +1105,12 @@ class Window(QMainWindow):
             if ans == QMessageBox.Cancel:
                 return
             if ans == QMessageBox.Yes:
-                self.station.save(j, "QR" if kind == "Photo" else "Done")
+                self.station.save(
+                    j,
+                    ("QR" if "capture" in j else "Publish")
+                    if kind == "Photo"
+                    else "Done",
+                )
             else:
                 limit = j["copies"] if kind == "Photo" else 1
                 n, ok = QInputDialog.getInt(
@@ -785,6 +1123,11 @@ class Window(QMainWindow):
                 self.station.save(j, kind)
         self.launch(j)
 
+    def match(self):
+        from calibration_ui import Match
+
+        Match(self).exec()
+
     def closeEvent(self, event):
         if self.active:
             self.note.setText("Wait for current output jobs to settle before closing.")
@@ -795,8 +1138,34 @@ class Window(QMainWindow):
 
 
 def main():
+    if "--self-test" in sys.argv:
+        import os
+
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"
     app = QApplication(sys.argv)
     app.setStyleSheet(STYLE)
+    if "--self-test" in sys.argv:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as folder:
+            window = Window(folder)
+            window.show()
+            app.processEvents()
+            assert portrait.check(Image.new("RGB", (512, 512)))[0] == 0
+            window.demo()
+            deadline = time.monotonic() + 30
+            while not window.send.isEnabled() and time.monotonic() < deadline:
+                app.processEvents()
+                time.sleep(0.02)
+            assert window.send.isEnabled()
+            window.confirm()
+            while window.active and time.monotonic() < deadline:
+                app.processEvents()
+                time.sleep(0.02)
+            assert window.station.rows()[0]["stage"] == "Done"
+            window.close()
+            window.station.db.close()
+        return 0
     root = Path.home() / "Pictures" / "FocalCircuit"
     root.mkdir(exist_ok=True, parents=True)
     lock = QLockFile(str(root / "station.lock"))

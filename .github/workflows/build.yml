@@ -17,8 +17,10 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libcups2-dev libegl1 libxkbcommon0 libopengl0 libgl1 libxcb-cursor0
       - run: python -m pip install -r requirements.txt zxing-cpp pyinstaller
+      - run: python model.py
       - run: python -m unittest -v
       - run: python build.py
+      - run: python -c "import subprocess,sys; subprocess.run(['dist/FocalCircuit/FocalCircuit' + ('.exe' if sys.platform == 'win32' else ''),'--self-test'], check=True, timeout=90)"
       - uses: actions/upload-artifact@v4
         with:
           name: FocalCircuit-${{ matrix.os }}
