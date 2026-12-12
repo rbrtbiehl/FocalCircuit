@@ -1,145 +1,21 @@
-name: Retire verified legacy packages
+name: Retire legacy CI artifacts
 on:
   push:
     branches: [main]
     paths: ['.github/workflows/retire.yml']
 permissions:
-  contents: write
+  actions: write
 jobs:
   archive:
     if: contains(github.event.head_commit.message, '[retire-legacy]')
     runs-on: ubuntu-latest
     steps:
-      - name: Withdraw backed-up assets by ID and digest
+      - name: Retire identified historical build artifacts
         shell: python
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          import json
           import subprocess
-
-          def gh(*args):
-              return subprocess.check_output(['gh', *args], text=True, encoding='utf-8')
-
-          def release(tag):
-              return json.loads(gh('api', 'repos/rbrtbiehl/FocalCircuit/releases/tags/' + tag))
-
-          expected = {
-            "v0.1.0-alpha.1": {
-              "FocalCircuit-Linux-x64.tar.gz": [
-                869560354,
-                "sha256:31764ecdc6df21c4b9ba4c60ab7392cd4c8f09891be203ac8f3b65841eaf542c"
-              ],
-              "FocalCircuit-Windows-x64.zip": [
-                869560350,
-                "sha256:3962cdcb6cb1b85729e27ec19179ae6f92aac6d5340d332e08c59a7f9828c1ba"
-              ],
-              "SHA256SUMS": [
-                869560352,
-                "sha256:a48a0fc90fbf1950bf8f5f5756a203fc2d6e8ea09b1284bf07532c6e57f1ce62"
-              ]
-            },
-            "v0.1.0-alpha.2": {
-              "FocalCircuit-Linux-x64.tar.gz": [
-                871620934,
-                "sha256:365cdf79253e24cbfecf54e64f57ec374fc2bfbebd5d60d2dd4ab5ca44351cba"
-              ],
-              "FocalCircuit-Windows-x64.zip": [
-                871620936,
-                "sha256:1cf8722103d2b273ac9b58c604f0579fc4f3e82015fd9401e22c38ca4cd60e89"
-              ],
-              "SHA256SUMS": [
-                871620932,
-                "sha256:080e09eb6b47a681ea8d2339f735567ac7d880e968e18fb0f0e57bb5abf530bd"
-              ]
-            },
-            "v0.1.0-alpha.3": {
-              "FocalCircuit-Linux-x64.tar.gz": [
-                871678999,
-                "sha256:63af005e1b6026e6908411274218ecad9598e0866a292e4b8c33a94f2e8e019f"
-              ],
-              "FocalCircuit-Windows-x64.zip": [
-                871678996,
-                "sha256:a35d73ec87e618ed58d068aca05233320c3a183d6bd498b82aac1c6392a8b855"
-              ],
-              "SHA256SUMS": [
-                871679000,
-                "sha256:c7215d2d895d96f0ab13606d30afa5ed9115dda18ddbb0ffdd15713d9c906684"
-              ]
-            },
-            "v0.1.0-alpha.4": {
-              "FocalCircuit-Linux-x64.tar.gz": [
-                871712822,
-                "sha256:96e3b9b3370c19aabe719a419c8c95ced3db009fb2acedbc014411cca447696d"
-              ],
-              "FocalCircuit-Windows-x64.zip": [
-                871712824,
-                "sha256:acba70b838569bdd6d896ac858f2145a3514722f5a3cd4ef7e88c4c7125a6cb9"
-              ],
-              "SHA256SUMS": [
-                871712823,
-                "sha256:e9cdbe53a40825272c479722dc0c1a3000a9978d39cf6e993a8dbead7140f4ac"
-              ]
-            },
-            "v0.1.0-alpha.5": {
-              "FocalCircuit-Linux-x64.tar.gz": [
-                871823996,
-                "sha256:9cb3c4d8a112781e8c02c0487cdad8bcd4fade14b8af00b29d4efdd43e577564"
-              ],
-              "FocalCircuit-Windows-x64-Alpha5.zip": [
-                871824002,
-                "sha256:fec9727b7b842101124884cffd0ac4b2792338ce9b043f20feae1bd1898ffe51"
-              ],
-              "SHA256SUMS": [
-                871824003,
-                "sha256:5154f7a0301fcafd8c06bf60c4a2213b58f3b8cf9e319a02a7dfcbfc79661531"
-              ]
-            },
-            "v0.1.0-alpha.6": {
-              "FocalCircuit-Linux-x64.tar.gz": [
-                871837115,
-                "sha256:ef8da841662d053018cd6cedd98d18ecb68b5cd875f79327b0c72f0afb40b258"
-              ],
-              "FocalCircuit-Windows-x64-Alpha6.zip": [
-                871837117,
-                "sha256:0d8cf79c7f465ff1bd3f9e2d69952ca73c3b4940183f6233b5e6fd7d8f7bf10c"
-              ],
-              "SHA256SUMS": [
-                871837116,
-                "sha256:0fc2609100e15e11ffca7c257fb9fe23eec5bfd6778ae57e471e3187f4794ccd"
-              ]
-            },
-            "v0.6.1-beta.1": {
-              "FocalCircuit-Windows-x64-0.6.1-Beta1.zip": [
-                871903954,
-                "sha256:9d26256d197fa8bb30b896a663946335ee8074e2e66193dd106c7412d699cd39"
-              ],
-              "SHA256SUMS": [
-                871903953,
-                "sha256:c3990ccac505d0c1af2d78530ab17f6bfac3c3d05293df9c5de628f011c104d7"
-              ]
-            }
-          }
-          for tag, files in expected.items():
-              current = release(tag)
-              assert current['prerelease'] and current['tag_name'] == tag
-              for asset in current['assets']:
-                  assert files.get(asset['name']) == [asset['id'], asset['digest']]
-          for tag, files in expected.items():
-              current = release(tag)
-              title = current['name'].removeprefix('Archived · ').removesuffix(' · Current download')
-              original = current['body'].split('## Historical notes')[-1].strip()
-              original = original.replace('https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.1/FocalCircuit-Windows-x64-0.6.1-Beta1.zip', 'https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.2')
-              if original.startswith('> **Archived alpha release.**'):
-                  original = original.split('\n\n', 1)[-1]
-              if tag == 'v0.6.1-beta.1':
-                  original = original[original.index('# FocalCircuit 0.6.1'):]
-              body = ('**Archived.** The bundled downloads have been withdrawn. Use the '
-                      '[Windows x64 Beta 2 setup ZIP](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.2). '
-                      'The notes below describe the retired version.\n\n## Historical notes\n\n' + original)
-              gh('api', '--method','PATCH',current['url'], '-f','name=Archived · '+title, '-f','body='+body)
-              for asset in current['assets']:
-                  assert files.get(asset['name']) == [asset['id'], asset['digest']]
-                  gh('api','--method','DELETE','repos/rbrtbiehl/FocalCircuit/releases/assets/'+str(asset['id']))
-              assert not release(tag)['assets']
-              print(tag, 'archived')
+          for artifact in [16641283228, 16640708618, 16640461387, 16640085143, 16639376081, 16639134541, 16639122081, 16637740206, 16637683302, 16637618759, 16636466879, 16636294770, 16635429488, 16611235363, 16611003004, 16610807026, 16610689828, 16610652573, 16610605031, 16610503480, 16610362474, 16610298135, 16609962517, 16609862346, 16609507203, 16609262920]:
+              subprocess.run(['gh', 'api', '--method', 'DELETE',
+                              f'repos/rbrtbiehl/FocalCircuit/actions/artifacts/{artifact}'], check=True)
