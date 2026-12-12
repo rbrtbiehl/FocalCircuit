@@ -1,0 +1,50 @@
+name: Windows Beta 2 setup executable
+on:
+  push:
+    branches: [main]
+    paths: ['Setup.cs', '.github/workflows/setup-exe.yml']
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Build from the verified project archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.6.1-beta.2 -p '*.zip' -O station.zip
+          if ((Get-FileHash station.zip).Hash -ne 'a3cb2f2e9ee53905f50b2389b51e8382089f4daed2a301afb1bd7b31161ce387') { throw "ZIP mismatch" }
+          Expand-Archive docs/brand/focalcircuit-brand-kit.zip -DestinationPath brand
+          Copy-Item 'brand/FocalCircuit Brand Kit/app-icons/focalcircuit-windows.ico' station.ico
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /platform:x64 /out:Setup.exe /win32icon:station.ico /resource:station.zip,station.zip /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll Setup.cs
+          if ($LASTEXITCODE -ne 0) { throw "Compile failed" }
+      - name: Run installer and verify shortcut
+        run: |
+          $result = Start-Process .\Setup.exe -ArgumentList '--test-install' -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Installer failed" }
+          "$((Get-FileHash Setup.exe).Hash.ToLower())  Setup.exe" | Set-Content Setup.exe.sha256 -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Setup-exe
+          path: |
+            Setup.exe
+            Setup.exe.sha256
+  publish:
+    needs: installer
+    if: contains(github.event.head_commit.message, '[publish-setup]')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Setup-exe
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload v0.6.1-beta.2 Setup.exe Setup.exe.sha256 --repo rbrtbiehl/FocalCircuit
