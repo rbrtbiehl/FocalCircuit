@@ -32,6 +32,7 @@ class Match(QDialog):
 
         super().__init__(host)
         self.host = host
+        self.paper = host.preset.get("paper", imaging.DEFAULT_PAPER)
         self.setWindowTitle("FocalCircuit   /   Match printers")
         self.resize(980, 720)
         self.test = not live and host.output.currentIndex() == 0
@@ -195,7 +196,7 @@ class Match(QDialog):
 
     def clear(self):
         self.host.profiles.get(self.b.currentText(), {}).pop(
-            self.size.currentText(), None
+            imaging.stock_key(self.size.currentText(), self.paper), None
         )
         self.persist("Match removed")
 
@@ -207,7 +208,7 @@ class Match(QDialog):
     def save(self):
         if self.profile and self.a.currentText() != self.b.currentText():
             self.host.profiles.setdefault(self.b.currentText(), {})[
-                self.size.currentText()
+                imaging.stock_key(self.size.currentText(), self.paper)
             ] = dict(self.profile, reference=self.a.currentText())
             self.persist(
                 "Correction saved for B on this size. Web exports are unchanged."

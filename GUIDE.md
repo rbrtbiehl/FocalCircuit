@@ -1,0 +1,182 @@
+# FocalCircuit operator guide
+
+## Start here
+
+FocalCircuit is a test build for attended event photography. Press **F1** anywhere to open this guide. Search by keyword, select a topic and press Enter to find the next occurrence. Hover over a control for a short explanation.
+
+**First rehearsal.** Start in Test. Click New test shot. Change exposure, choose two copies and click Create test proofs. Open Print queue and select the completed row. Open its folder and check for two simulated photo prints and one QR proof. Test QR links point to files on this computer. They cannot deliver photos to guest phones.
+
+**First live setup.** Use Shoot setup. Keep one test subject available and use the actual USB cable, cameras, printers, paper, WordPress account and venue lighting. Obtain permission to publish the test image. Proceed only when the correct photo opens on a signed-out phone.
+
+**At each shutter press.** Check the eyes, crop, color and overlay on the displayed photo. Set the photo count and approve once. The station sends the photo copies first, queues the public JPEG and waits for a verified link before printing one matching QR page. A delayed QR may arrive after other photos. Use Pickup to identify the correct order.
+
+## Requirements
+
+- Use a 64-bit Windows computer or an x86-64 Linux system. The automated builds target Windows and Ubuntu 24.04. The local Linux build was exercised on Mint 22.3. These tests do not certify physical hardware.
+- For an initial field trial, plan for a recent four-core CPU, 16 GB RAM, an SSD, a 1280 × 800 or larger display and continuous power. These are planning targets. Measure actual throughput before taking paid orders.
+- Reserve space for originals, printed and web versions, QR files, test proofs, calibration images and backups. Measure a ten-photo sample and multiply its average by the expected count, then leave extra space. Setup blocks below 1 GiB free. That threshold alone does not ensure sufficient space for the event.
+- Use one USB-tethered Sony body, a data-capable cable, stable power and JPEG capture. Target bodies are a7 II (ILCE-7M2), a7 III (ILCE-7M3) and a7R IV (ILCE-7RM4 or RM4A). A supported USB control entry alone does not confirm physical shutter transfer or live preview. Test each firmware and body. New cameras use discovery or the existing Sony USB bridge.
+- Use two separately named, installed physical printers for the wizard. Target models are Canon PIXMA G1220 and G1230. Have matching ink, stock, spare sheets and a working driver for each OS. Print a system test sheet before launching the station.
+- Live delivery requires a reachable HTTPS WordPress site, an uploader account and a WordPress application password. An OpenAI API key is optional. Local Auto and portrait checks work without a cloud key.
+- Portable builds include the application runtime and face model. Source builds additionally require Python 3.12, the dependencies below and internet access to download packages and the model.
+
+## Windows setup
+
+1. Extract the entire Windows artifact from the private GitHub Actions run into a writable local folder. Keep FocalCircuit.exe and _internal together. Verify the source before starting the unsigned test build.
+2. Install the Canon drivers for each exact printer. Use Windows Settings → Bluetooth & devices → Printers & scanners. Name the queues distinctly, for example Booth A and Booth B. Under Printing preferences choose the correct size, Photo Paper Plus Glossy II, Standard quality, color, simplex, one copy and borderless. Confirm the driver reports no margins.
+3. Install [Sony Imaging Edge Desktop](https://support.d-imaging.sony.co.jp/app/imagingedge/en/). Open Remote. Connect the camera by USB using PC Remote mode and select the camera in Remote. Use Remote for exposure controls, shutter and live view. FocalCircuit receives completed JPEGs from its local destination. The Windows build has no direct Sony SDK control.
+4. Create a new empty local folder for the shoot outside Pictures/FocalCircuit. In Remote select it as the destination, use unique sequential filenames and enable JPEG transfer. Check that a physical shutter press saves one file to the computer. If the shutter cannot transfer files, stop and verify the camera settings before proceeding.
+5. Start FocalCircuit.exe. In Shoot setup choose **Sony USB folder** and point it at the same destination. Arm the test only when the camera is connected. Press the physical shutter. Compare the image on the camera to the received preview. The folder bridge cannot independently sense USB disconnection. Check Remote whenever capture stops.
+6. If you use a managed PC, ask its administrator to permit the signed vendor tools and approved station package. Do not disable system protection.
+
+Official resources include [Sony USB connection instructions](https://support.d-imaging.sony.co.jp/app/imagingedge/en/instruction/4_1_connection.php), [Canon G1220 support](https://www.usa.canon.com/support/p/megatank-pixma-g1220) and [Canon G1230 support](https://www.usa.canon.com/support/p/pixma-g1230).
+
+## Linux setup
+
+1. Use a current x86-64 desktop with CUPS. On Ubuntu or Mint install runtime libraries if missing. A distribution-specific printer driver may be needed in addition to CUPS.
+
+```sh
+sudo apt-get update
+sudo apt-get install cups libegl1 libgles2 libgl1 libgl1-mesa-dri libxkbcommon0 libopengl0 libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0 libgphoto2-6
+lpstat -t
+```
+
+2. Add both printers using system Printers. Confirm the queues accept jobs and apply matching defaults. Verify that the selected driver advertises the requested zero-margin media through IPP. If the queue is missing or ineligible, do not use a generic driver that silently adds borders. Check the exact model's driver availability. The Linux target printers remain unqualified until physical sheets pass.
+3. Extract the complete Linux artifact. In the extracted directory run the following commands. Keep all bundled libraries and symlinks intact.
+
+```sh
+chmod +x FocalCircuit
+./FocalCircuit --self-test
+./FocalCircuit
+```
+
+4. Select PC Remote on the camera, attach USB, close file managers and competing tether programs that claim the device. Launch Shoot setup and select USB. The bundled libgphoto2 adapter discovers a USB camera. If no camera is found, check permissions, reconnect the cable, wake the body and close other importers. Do not run the station as root.
+5. Arm the test and press the physical shutter. Try USB shutter separately. Change only supported settings. If Live view fails, use post-capture review. When a separate Linux USB tether tool owns the camera, use its dedicated local JPEG destination through Sony USB folder. Only one program should open the device.
+
+## Camera connection and test
+
+Use USB for every shoot. Wi-Fi pairing is outside this workflow. Select PC Remote as the connection mode or USB connection method. Menu wording varies. Start with still mode, full-size JPEG and computer transfer. Disable rapid burst during qualification and verify single shots first. If available, retain a second copy on the camera card. Confirm settings before relying on that backup.
+
+**USB on Linux** starts direct control. Live view in the station is for direct USB control. Controls such as ISO appear only when writable. Live view pauses during review. **Sony USB folder** receives finished JPEGs from the active USB tether application. Use the vendor application for its shutter and preview. The folder must be local, dedicated to the shoot and outside the archive. Only new or changed files are imported after connection. Use Import JPEG to recover files already present.
+
+**Shutter and Hotkey.** The camera’s own shutter is the normal trigger. The large Shutter button and F8 also request one exposure. Choose Hotkey, press your preferred key combination and save. Use a function key to avoid interfering with text entry. The shortcut works in the station window outside dialogs and editing fields. It ignores auto-repeat. It does not approve or print a job. The button waits up to 12 seconds for a JPEG. Check the actual camera before retrying.
+
+On Linux the active direct connection exposes supported ISO, shutter, aperture, white balance, compensation, focus and metering choices. On Windows the button attempts to pass the [Photo shortcut](https://support.d-imaging.sony.co.jp/app/imagingedge/en/instruction/6_3_keyboard_shortcuts.php) to a single Sony Imaging Edge Remote window. This integration is experimental. If the command is unavailable use Sony Remote or press the camera shutter. A folder alone does not provide exposure controls.
+
+**Disconnect** ends capture intake. Let active transfers finish, then reconnect and test again. If an image appears twice, stop the second import and compare the original and archive. Never run two intake paths for the same camera. Manual Import JPEG creates a new capture intentionally.
+
+## WordPress setup and privacy
+
+1. Create a dedicated WordPress user with media upload rights. Generate an application password under that user's profile. Store it in a trusted password manager and revoke it when the station is retired. Do not use the main site password.
+2. Enter the canonical HTTPS WordPress root, including the subdirectory when applicable. For example, use `https://photos.example.org`. Do not append wp-admin, wp-json, a gallery slug, a query or a fragment. Enter the uploader login and application password. The station keeps passwords and AI keys in memory for this session.
+3. Verify that authenticated REST requests work through the host and any proxy. Setup checks the current user. The live test uploads to the media endpoint, then fetches the original without credentials. The upload is a public media file. The QR points directly to that file. No gallery, access token, login or automatic expiration is added.
+4. The photo filename, HTTPS host and file bytes must match. A normal WordPress scaled derivative is acceptable when WordPress supplies the original name. Disable original-file recompression, URL rewriting, media offloading to a different domain and redirects for this path. Recheck anonymously from a phone.
+5. Predictable filenames may be guessed. Confirm informed permission for public distribution before enabling Live. Do not use this public flow where private delivery is required. Keep site retention and local backups under event policy. Deleting the media breaks existing QR codes. Remove test uploads manually when appropriate.
+
+See [WordPress application passwords](https://developer.wordpress.org/rest-api/using-the-rest-api/authentication/) and [media endpoint](https://developer.wordpress.org/rest-api/reference/media/).
+
+## Shoot setup wizard
+
+**1 · Station and WordPress.** Enter a shoot name and check the editable public prefix. Winter Gala becomes winter-gala-0001.jpg. Use different prefixes on different computers. Choose 4x6 or 5x7 and confirm the paper type. Enter credentials. The wizard checks free space and authenticates WordPress.
+
+**2 · Camera.** Connect USB, arm capture and press the shutter. Review the preview. Use the actual event lighting. The wizard arms automatically on this step. To retake, click Arm capture.
+
+**Shoot logo.** Click Load PNG on the test photo page. Drag over the photo, choose a width and set the opacity. Show logo toggles the graphic without erasing the settings. Check both print edges before approval. The wizard uses the current logo on the targets and test upload, then stores it when live setup succeeds. During the shoot use Develop → Show logo for a single shot. To change subsequent shots as well, click Save as capture preset. Rearm to replace a bad test before approval. The wizard uses a separate test filename, so it does not consume the guest counter.
+
+**3 · Printers.** Discover and select two different physical printers. Confirm both trays and both driver preferences. Approve two test targets. Each contains the same photo and reference patches. Collect both sheets and inspect border coverage, banding and clipping.
+
+**4 · Match.** Compare the pair. Open color matching if needed. Retest the proposed correction, then save it. Once the prints are acceptable, confirm the physical checks. The next action uploads a public test image and prints one QR sheet on A.
+
+**5 · Scan.** Use a phone signed out of WordPress, ideally on cellular data. Scan the printed QR and compare the opened image and filename to the station. Confirm only after success. Final checks repeat authentication, download, disk, camera intake and queue eligibility. Ready for shoot applies to this configuration and depends on truthful operator checks. Repeat setup after changing stock, printers or camera.
+
+Closing the wizard does not undo submitted prints or delete uploaded media. Check the test folder and site before repeating a failed submission. The wizard prepares live output. Manual Output settings are also available for restoring a previous session. They do not certify physical readiness.
+
+## Paper and print settings
+
+**Default** is 4 by 6 inches with Canon Photo Paper Plus Glossy II. The other size is 5 by 7 inches. Set the same size and type in both printer drivers and on both physical machines. Keep them fixed for the entire live shoot. The station cannot sense the paper in the tray. Use a different named queue for replacement hardware and recalibrate.
+
+Photos request Standard color quality at 300 ppi, 1200 × 1800 or 1500 × 2100 pixels, with landscape dimensions swapped. Borderless drivers can enlarge the image and trim edges. Keep essential text, faces and logos safely inside the frame. Measure the real overscan on both devices.
+
+The QR uses a separate, compact one-bit page with the exact JPEG filename below the code. The job requests monochrome Draft and can use ordinary margins on the same stock. The driver may override quality or consume color inks. Check actual scan speed and print quality. Leave the quiet zone around the QR clear.
+
+**Discover printers** refreshes the system list. Select only interchangeable queues. **Check media and queues** shows eligible names and current job counts. The photo scheduler chooses the lowest count and rotates ties. The QR goes to the same queue as its photo. A busy or offline printer may delay pickup. A spooler job can represent several copies.
+
+## Color matching
+
+Match a candidate printer B to an uncorrected reference A. Use the same paper, quality and lighting. First check nozzles, ink levels, alignment and drying. Do not use a software profile to hide clogged nozzles or banding.
+
+1. Print both targets. Put A on the left and B on the right under even, diffuse light. Photograph both prints together, flat and straight-on, with locked exposure and white balance. Avoid reflections. Keep the four crosses on each chart visible. Use a separate phone or a non-tethered file for this measurement to avoid adding the chart to the guest queue.
+2. Load the pair JPEG. Click A's top left, top right, bottom right and bottom left crosses, then B's in the same order. Reset marks if any are misplaced.
+3. Inspect the extracted panels. The software compares median channel measurements over 24 patches and limits each RGB gain to a 12 percent change. The difference is a simple channel error, not a calibrated Delta E measurement.
+4. Optional AI review sends the selected chart panels to OpenAI using the session key. Retake if glare or exposure makes the result unreliable. Test correction before saving. Save B correction applies to that printer, size and paper only. Clear match removes it. Existing web files and QR pages do not receive printer color corrections.
+5. Repeat for each additional printer against the same reference. Recalibrate after replacing ink, changing driver settings or changing paper. For critical color work use a measured printer profile and controlled viewing light.
+
+## Develop and overlays
+
+- **Fixed profile** repeats your saved look. **Local Auto** adds an offline estimate for each frame. **AI Suggest** proposes changes to review in AI color. **AI Auto** applies valid deltas if they arrive before confirmation. Save as capture preset explicitly updates future photos. Existing captures retain their intake settings.
+- **Hold for original** compares the cropped original and edit. The histogram shows luminance from dark on the left to bright on the right. Hard peaks at the ends can indicate lost detail. Check both faces and bright backgrounds.
+- **Crop position** moves the framing along the excess dimension. The print fills the paper. Exposure is measured in hundredths of a stop. Warmth shifts blue/red, Tint adjusts green/magenta, Shadows and Highlights shape tonal ranges, Contrast increases separation, Vibrance favors muted colors, Saturation changes all colors and Sharpen enhances edges. Clipped JPEG details may be unrecoverable.
+- **Auto tone** estimates a fresh local correction. **Reset color** restores neutral adjustments. Neither removes the overlay. Inspect every change before approving.
+- **Load PNG** copies one transparent graphic of up to 25 megapixels into the archive. Drag on the canvas to position it. Adjust width and opacity. Clear removes it from the current edit. Save the preset to reuse or remove it for future captures. Test both orientations after setup.
+- Web exports preserve the print crop and graphic with a maximum 4096-pixel long edge. Smaller images are not enlarged for the web. Keep the original for later editing.
+
+## AI and portrait holds
+
+Portrait screening runs locally on the cropped image before the overlay. It checks facial landmarks and eye scores for possible blinking, off-camera gaze and insufficient eye detail. A flagged result, no detected face or model failure holds the photo for inspection. Check the approximate position shown, then retake and Skip the old shot or choose Approve flagged portrait after manual inspection. A clear result does not guarantee all faces were found. Groups, reflections, sunglasses, profiles and small eyes can mislead the detector.
+
+For cloud adjustments enter an OpenAI session key and a compatible vision model in AI color. Selecting AI Suggest or AI Auto sends a resized preview without the graphic. Faces may be visible. Confirm permission and budget first. API charges can apply. Forget key clears the field. Pending requests may already have left the station.
+
+If the provider times out, returns invalid values or the edit changes, the existing photo remains usable. Confirmation freezes the current values. Change to Fixed profile or Local Auto for fully local corrections. Cloud advice never controls printers, quantities or delivery links.
+
+## Queue, pickup and reprints
+
+**Pause output** holds new output while captures and reviews continue. It cannot retract a system print job or a request already sent. Resume output releases held jobs. After restarting, use the queue's Resume / reconcile action.
+
+**Print queue** searches filename, capture ID, job ID, stage or printer. Review is waiting for an operator. Render prepares files. Photo and QR are eligible to submit. Waiting means the spooler has a job. Check means the result needs reconciliation. Publish is queued for WordPress. Verify checks the returned public file. Done indicates the recorded output sequence has finished. Inspect actual paper.
+
+**Pickup** shows uncollected orders in photo submission order. Match the exact filename printed under the QR with the displayed photo, copy count, printer and timestamp. Do not pair sheets by proximity. The photo itself is borderless and carries no added order number. Mark collected only after handing over the complete set.
+
+**Reprint** works on a completed order. Verify the displayed name, select 1 to 99 photos and confirm. A new job reuses the saved photo and QR and sends one QR page after the requested copies. No second upload occurs. The original link must still be active. Check older links if media might have expired. Reprints require matching stock. Missing or modified assets block reprinting.
+
+## Offline and recovery
+
+**Internet outage.** Keep reviewing and printing. The app persists upload work and retries connection failures. When connectivity returns, inspect Publish and Verify. After restart enter the original site credentials again and apply Live. Do not switch a pending capture to another site.
+
+**Check upload.** Search WordPress Media by exact filename. If present, paste its original HTTPS file URL in Resume / reconcile. If it is definitely absent, enter ABSENT to submit again. A renamed file, different host or mismatched bytes blocks QR output. Never substitute another guest's link.
+
+**Printer jam or missing job.** Pause output. Inspect both the operating system queue and the actual sheets. If the entire batch came out, confirm completion. Otherwise cancel any remaining system job before entering the remaining quantity. Never reprint a whole batch merely because its spool record disappeared. A failed QR action can be reconciled separately.
+
+**Camera stops.** Check power, USB data cable, computer sleep, tether destination, card state and other camera applications. Reconnect and take one test. Confirm the last file was archived before retrying. For folder transfer errors, recover a missing JPEG using Import JPEG after checking for duplicates.
+
+**Disk or restart.** Stop shooting when storage is low. Close the application after jobs settle and back up the complete Pictures/FocalCircuit folder. Preserve jobs.sqlite and its companion files. Each capture has a unique directory. Its original.jpg is the unchanged source. Named photo, web and QR files are distinct. Never edit them in place. Inspect pending work after reopening. Do not run two stations against one archive.
+
+## Developer installation and verification
+
+Use Python 3.12 in a virtual environment. Run from a local checkout. On Linux install python3-venv, python3-dev, build-essential and libcups2-dev in addition to the runtime dependencies. On Windows install Python with the launcher. Create and activate the environment with the commands for your OS.
+
+Windows PowerShell
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+Linux
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+Both platforms
+
+```sh
+python -m pip install -r requirements.txt zxing-cpp pyinstaller
+python model.py
+python -m unittest -v
+python app.py --self-test
+python app.py --demo
+python build.py
+```
+
+The model downloader checks the pinned digest. Run the packaged executable with --self-test for an offline launch check. The automated suite uses controlled inputs. Physical cameras, printer drivers, drying time, QR scanning, network performance, cloud corrections and the WordPress deployment must be checked separately using the qualification record. Never commit credentials, guest photographs or event archives.

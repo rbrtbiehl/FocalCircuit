@@ -313,7 +313,15 @@ class Station:
                 if kind == "Photo":
                     name = printers.choose(counts, self.last)
                     j["printer"] = name
-                    profile = o.get("profiles", {}).get(name, {}).get(o["size"])
+                    profile = (
+                        o.get("profiles", {})
+                        .get(name, {})
+                        .get(
+                            imaging.stock_key(
+                                o["size"], o.get("paper", imaging.DEFAULT_PAPER)
+                            )
+                        )
+                    )
                     if profile:
                         corrected = calibration.correct(
                             Image.open(path).convert("RGB"), profile

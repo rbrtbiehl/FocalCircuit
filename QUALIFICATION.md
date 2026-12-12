@@ -18,3 +18,20 @@ Copy for each tested configuration. Use synthetic or consented images. Record bu
 | Clean install and reboot | Complete workflow on each target OS without development tools | Pending |
 
 Record actual sheet order, outstanding defects, operator approval and release decision.
+
+## Tester release gate · 0.1.0-alpha.1
+
+This is an attended engineering trial. Do not run it at a paid event until all relevant rows above pass with actual equipment. Automated coverage includes simulation, fault injection, QR decoding, file checks, a model startup check and UI actions. None of the physical rows above have been signed off.
+
+| Area | Software evidence | Field verification still required |
+|---|---|---|
+| USB and shutter | Simulated physical and programmatic events, new JPEG detection, F8 remapping and repeat suppression | a7 II, a7R IV and optional a7 III, reconnect, settings, Sony Remote bridge, live preview |
+| Setup, preview and logo | Wizard test with simulated services, drag, visibility, opacity, locked size and credentials | Both orientations, actual alignment, test print color and final sign-off |
+| Color | Local rendering, AI limits and synthetic patch comparison | OpenAI account, mixed lighting, compare both dry prints, recheck matching after restart |
+| Portrait hold | Model loads locally, no-face hold and synthetic blink/gaze scores | Volunteers with open and closed eyes, glasses, groups, profiles and retakes |
+| Printing | Simulated rotation, separate monochrome QR, pending and ambiguous results, reprints and pause | G1220 and G1230, verify drivers expose true borderless mode, Standard vs Draft speed, one and multiple copies, jam recovery |
+| Delivery | Mocked API, exact domain and bytes, persistent counter, out-of-order completion, offline recovery | Real WordPress credentials, cellular scan, offline interval and later upload, actual pickup process |
+
+For each OS, use a consenting test subject and a staging site. Try both 4x6 and 5x7 in separate sessions. Record ten consecutive physical releases, ten mixed-quantity orders, one interrupted upload, one reprint, pause and resume, and a restart. Count paper output and match every filename. Measure time from shutter to preview, approval to first sheet and last photo to scannable QR. Stop testing if a link exposes the wrong file or if an ambiguous job prints twice.
+
+For bug reports include OS, version, printer queue, media, camera body and firmware, steps, expected and actual outcome, and the last visible stage. Redact guest images, names, URLs, IDs and credentials.

@@ -331,9 +331,26 @@ class Extended(unittest.TestCase):
                 h.receive(jpeg(), "camera")
                 wait()
                 self.assertTrue(w.approve.isEnabled(), w.message.text())
+                logo = Path(folder) / "proof-logo.png"
+                Image.new("RGBA", (100, 50), (0, 255, 0, 255)).save(logo)
+                with patch.object(h, "choose_logo", return_value=logo.name):
+                    w.add_logo()
+                w.opacity.setValue(41)
+                w.drag(-0.2, -0.1)
+                position = w.o["x"]
+                w.visible_logo.setChecked(False)
+                self.assertFalse(w.o["logo_on"])
+                w.visible_logo.setChecked(True)
+                self.assertEqual(w.o["x"], position)
                 w.approve.click()
+                wait()
                 w.queues.addItems(["PIXMA A", "PIXMA B"])
                 w.queues.selectAll()
+                self.assertEqual(w.size.currentText(), "4x6")
+                self.assertEqual(w.stock.currentText(), imaging.DEFAULT_PAPER)
+                w.targets()
+                self.assertFalse(w.busy)
+                w.loaded.setChecked(True)
                 w.targets()
                 wait()
                 self.assertEqual(len(d.files), 2, w.message.text())
@@ -351,6 +368,8 @@ class Extended(unittest.TestCase):
                 self.assertIn("Ready for shoot", h.ready.text(), w.message.text())
                 self.assertEqual(len(h.preset["pool"]), 2)
                 self.assertFalse(h.size.isEnabled())
+                self.assertEqual(h.preset["opacity"], 41)
+                self.assertEqual(h.preset["overlay"], logo.name)
                 self.assertNotIn("test-only", h.settings.read_text())
             h.close()
             h.station.db.close()
@@ -444,4 +463,117 @@ class Extended(unittest.TestCase):
                     s.process(reprint, driver=driver)
                     post.assert_called_once()
                     self.assertEqual(reprint["filename"], j["filename"])
+            s.db.close()
+
+    def test_help_and_shutter(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        from assistance import Help
+
+        with tempfile.TemporaryDirectory() as folder:
+            app = QApplication.instance() or QApplication([])
+            h = Window(folder)
+            h.show()
+            h.activateWindow()
+            h.trigger.setFocus()
+            app.processEvents()
+            self.assertEqual(h.shutter_shortcut.key().toString(), "F8")
+            h.cam.connected = True
+            h.set_key("F9")
+            QTest.keyClick(h, Qt.Key_F9)
+            app.processEvents()
+            self.assertEqual(h.cam.commands.get_nowait(), "capture")
+            h.release()
+            self.assertTrue(h.cam.commands.empty())
+            with self.assertRaises(ValueError):
+                h.set_key("F1")
+            help_view = Help(h, "Camera connection")
+            self.assertIn("USB", help_view.text.toPlainText())
+            help_view.find.setText("monochrome")
+            self.assertGreater(help_view.menu.count(), 0)
+            help_view.close()
+            h.close()
+            h.station.db.close()
+            h = Window(folder)
+            self.assertEqual(h.shutter_shortcut.key().toString(), "F9")
+            h.close()
+            h.station.db.close()
+
+    def test_camera_notifications(self):
+        from camera import Camera
+
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as folder:
+            p = Path(folder) / "DSC0001.JPG"
+            p.write_bytes(jpeg())
+            c = Camera()
+            shots = []
+            c.image.connect(lambda raw, key: shots.append(raw))
+            c.start(folder)
+            try:
+                end = time.monotonic() + 4
+                while not c.connected and time.monotonic() < end:
+                    time.sleep(0.02)
+                self.assertTrue(c.connected)
+                (Path(folder) / "DSC0002.JPG").write_bytes(jpeg(color="green"))
+                end = time.monotonic() + 5
+                while not shots and time.monotonic() < end:
+                    app.processEvents()
+                    time.sleep(0.02)
+                self.assertEqual(shots, [jpeg(color="green")])
+            finally:
+                c.stop.set()
+                c.thread.join(3)
+
+    def test_fake_sony(self):
+        import sys
+
+        from camera import Camera
+
+        camera = Camera()
+        received = []
+        camera.image.connect(lambda raw, key: received.append(raw))
+        camera.commands.put("capture")
+        adapter = Mock()
+        body = adapter.Camera.return_value
+        body.get_port_info.return_value.get_path.return_value = "usb:001,002"
+        body.get_config.return_value.get_child_by_name.return_value.get_readonly.return_value = True
+        path = Mock()
+        path.name = "photo.JPG"
+        body.capture.return_value = path
+        adapter.GP_EVENT_FILE_ADDED = 3
+
+        def physical(*args):
+            camera.stop.set()
+            return 3, path
+
+        body.wait_for_event.side_effect = physical
+        body.file_get.return_value.get_data_and_size.side_effect = [
+            jpeg(),
+            jpeg(color="blue"),
+        ]
+        with patch.dict(sys.modules, {"gphoto2": adapter}):
+            camera.usb()
+        self.assertEqual(received, [jpeg(), jpeg(color="blue")])
+        body.exit.assert_called_once()
+
+    def test_print_only_correction(self):
+        with tempfile.TemporaryDirectory() as folder:
+            s = Station(folder)
+            key = imaging.stock_key("4x6", imaging.DEFAULT_PAPER)
+            opts = dict(DEFAULT, profiles={"PIXMA A": {key: {"gains": [0.9, 1, 1]}}})
+            j = s.ingest(jpeg(), opts)
+            j["copies"] = 1
+            s.save(j, "Render")
+            d = printers.Proof()
+            s.process(j, driver=d)
+            with (
+                Image.open(d.files[0]) as printed,
+                Image.open(s.root / j["id"] / (j["id"] + ".jpg")) as web,
+            ):
+                self.assertLess(
+                    printed.getpixel((10, 10))[0], web.getpixel((10, 10))[0] - 15
+                )
+            self.assertNotEqual(key, imaging.stock_key("4x6", "matte"))
             s.db.close()

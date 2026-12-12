@@ -8,15 +8,26 @@ from pathlib import Path
 
 from PIL import Image
 from PySide6.QtCore import QLockFile, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QIcon, QImage, QPixmap
+from PySide6.QtGui import (
+    QDesktopServices,
+    QIcon,
+    QImage,
+    QKeySequence,
+    QPixmap,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QAbstractSpinBox,
     QApplication,
+    QCheckBox,
     QComboBox,
     QDialog,
     QFileDialog,
+    QGridLayout,
     QHBoxLayout,
     QInputDialog,
+    QKeySequenceEdit,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -36,7 +47,8 @@ from PySide6.QtWidgets import (
 import imaging
 import portrait
 import printers
-from camera import Camera
+from assistance import TIPS, Context, guide
+from camera import Camera, sony_remote_photo
 from station import Station, atomic, basename
 
 BASE = Path(__file__).resolve().parent
@@ -48,12 +60,14 @@ DEFAULT = {
     "sharpness": 0,
     "profiles": {},
     "size": "4x6",
+    "paper": imaging.DEFAULT_PAPER,
     "pan": 50,
     "width": 30,
     "opacity": 100,
     "x": 0.95,
     "y": 0.95,
     "overlay": "",
+    "logo_on": True,
     "test": True,
     "pool": [],
     "site": "",
@@ -80,6 +94,7 @@ QMessageBox QLabel{min-width:250px}
 
 def button(title, fn, primary=False):
     b = QPushButton(title)
+    b.setToolTip(TIPS.get(title, title))
     if primary:
         b.setObjectName("primary")
     b.clicked.connect(lambda: fn())
@@ -161,7 +176,7 @@ class Window(QMainWindow):
         self.station = Station(root)
         self.root = self.station.root
         self.settings = self.root / "preset.json"
-        self.preset = DEFAULT.copy()
+        self.preset = dict(DEFAULT, profiles={})
         if self.settings.exists():
             self.preset.update(json.loads(self.settings.read_text()))
         self.preset["test"] = True
@@ -191,6 +206,13 @@ class Window(QMainWindow):
         logo.setPixmap(QIcon(str(BASE / "logo.svg")).pixmap(189, 46))
         self.camera = label("Camera disconnected")
         self.cam.status.connect(self.camera.setText)
+        self.trigger = button("Shutter", self.release, True)
+        self.trigger.setMinimumWidth(140)
+        self.shutter_shortcut = QShortcut(self)
+        self.shutter_shortcut.setAutoRepeat(False)
+        self.shutter_shortcut.activated.connect(self.shortcut_release)
+        self.trigger_pending = None
+        self.set_key(self.preset.get("hotkey", "F8"), False)
         self.live = button("Live view", self.toggle)
         self.live.setCheckable(True)
         row(
@@ -198,10 +220,10 @@ class Window(QMainWindow):
             logo,
             self.camera,
             button("USB", self.usb),
-            button("Watch folder", self.watch),
+            button("Sony USB folder", self.watch),
             button("Disconnect", self.cam.stop.set),
             self.live,
-            button("Shutter", lambda: self.cam.commands.put("capture")),
+            self.trigger,
             button("Import JPEG", self.browse),
         )
         self.wizard = None
@@ -215,9 +237,11 @@ class Window(QMainWindow):
             self.ready,
             button("Pickup", self.pickup),
             self.pause,
+            button("Hotkey", self.key_dialog),
+            button("Help • F1", guide),
         )
         self.controls = QWidget()
-        self.camera_row = QHBoxLayout(self.controls)
+        self.camera_row = QGridLayout(self.controls)
         self.controls.hide()
         box.addWidget(self.controls)
         body = QHBoxLayout()
@@ -250,6 +274,7 @@ class Window(QMainWindow):
         side = QVBoxLayout()
         body.addLayout(side)
         tabs = QTabWidget()
+        self.tabs = tabs
         tabs.setFixedWidth(376)
         side.addWidget(tabs)
 
@@ -296,6 +321,14 @@ class Window(QMainWindow):
         ]:
             if k == "width":
                 edit.addWidget(label("GRAPHIC   /   OVERLAY"))
+                self.logo_on = QCheckBox("Show logo")
+                self.logo_on.setToolTip(
+                    "Hide without losing the file, opacity or placement. Save as capture preset to keep it off."
+                )
+                self.logo_on.toggled.connect(
+                    lambda active: self.change("logo_on", active)
+                )
+                edit.addWidget(self.logo_on)
                 row(
                     edit,
                     button("Load PNG", self.overlay),
@@ -304,6 +337,22 @@ class Window(QMainWindow):
                 edit.addWidget(label("Drag on the photo to position the graphic."))
             s = QSlider(Qt.Horizontal)
             s.setRange(lo, hi)
+            s.setToolTip(
+                {
+                    "exposure": "100 = one stop brighter",
+                    "pan": "Move the full-bleed crop. Portrait screening repeats after a crop change.",
+                    "width": "Percentage of the cropped photo width, limited by available height",
+                    "opacity": "0 hides the graphic, 100 preserves its original opacity",
+                    "shadows": "Darken or brighten the darker tones",
+                    "highlights": "Adjust bright areas. Clipped detail may not recover.",
+                    "vibrance": "Adjust muted colors more than intense colors",
+                    "warmth": "Shift between cool blue and warm red",
+                    "tint": "Balance green and magenta",
+                    "contrast": "Change the separation of light and dark",
+                    "saturation": "Change all colors. −100 gives grayscale",
+                    "sharpness": "Enhance detail around edges",
+                }.get(k, caption)
+            )
             v = label("")
             v.setFixedWidth(34)
             s.valueChanged.connect(
@@ -386,6 +435,21 @@ class Window(QMainWindow):
         side.addWidget(self.override)
         self.copies = QSpinBox()
         self.copies.setRange(1, 99)
+        self.copies.setToolTip(
+            "Photo count only. One separate QR sheet is generated for the order."
+        )
+        self.ai.setToolTip(
+            "Fixed repeats the preset. Local Auto works offline. Both AI modes send reduced photos to OpenAI with a session key."
+        )
+        self.site.setToolTip(
+            "Use the canonical HTTPS root. Exclude wp-admin and wp-json."
+        )
+        self.password.setToolTip(
+            "Enter a revocable WordPress application password. Kept in memory only."
+        )
+        self.view.setToolTip(
+            "Check the crop. Drag on the photo to move the visible logo."
+        )
         row(side, label("Photo copies"), self.copies, label("+ 1 QR sheet"))
         self.send = button("Create test proofs", self.confirm, True)
         self.skip = button("Skip", self.skip_job)
@@ -414,33 +478,130 @@ class Window(QMainWindow):
         folder = self.root / j.get("capture", j["id"]) if j else self.root
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
+    def set_key(self, text, save=True):
+        seq = QKeySequence.fromString(text, QKeySequence.PortableText)
+        if seq.count() != 1 or seq[0].key() in (
+            Qt.Key_F1,
+            Qt.Key_Escape,
+            Qt.Key_Return,
+            Qt.Key_Enter,
+            Qt.Key_Tab,
+            Qt.Key_unknown,
+        ):
+            raise ValueError(
+                "Choose one key or combination. F1 and navigation keys are reserved."
+            )
+        self.shutter_shortcut.setKey(seq)
+        self.trigger.setText("●  Shutter   " + seq.toString(QKeySequence.NativeText))
+        if save:
+            self.preset["hotkey"] = seq.toString(QKeySequence.PortableText)
+            atomic(self.settings, json.dumps(self.preset).encode())
+
+    def key_dialog(self):
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Shutter shortcut")
+        layout = QVBoxLayout(dlg)
+        layout.addWidget(label("Press one key or combination. The default is F8."))
+        edit = QKeySequenceEdit(self.shutter_shortcut.key())
+        edit.setMaximumSequenceLength(1)
+        layout.addWidget(edit)
+
+        def save():
+            try:
+                self.set_key(edit.keySequence().toString(QKeySequence.PortableText))
+            except ValueError as error:
+                QMessageBox.information(dlg, "Shortcut", str(error))
+                return
+            dlg.accept()
+
+        row(
+            layout,
+            button("Reset to F8", lambda: edit.setKeySequence(QKeySequence("F8"))),
+            button("Save shortcut", save, True),
+        )
+        dlg.exec()
+        dlg.deleteLater()
+
+    def shortcut_release(self):
+        if QApplication.activeModalWidget() or isinstance(
+            QApplication.focusWidget(),
+            (QLineEdit, QKeySequenceEdit, QAbstractSpinBox, QComboBox),
+        ):
+            return
+        self.release()
+
+    def release(self):
+        if self.trigger_pending:
+            return
+
+        def message(text):
+            self.note.setText(text)
+            if self.wizard:
+                self.wizard.message.setText(text)
+
+        if not self.cam.connected or self.cam.stop.is_set():
+            message("Connect a USB camera first. Press F1 for setup help.")
+            return
+        if self.cam.folder and sys.platform != "win32":
+            message("Use the camera shutter or switch to direct USB control.")
+            return
+        token = object()
+        self.trigger_pending = token
+        self.trigger.setEnabled(False)
+
+        def timeout(
+            reason="No JPEG received. Inspect camera and folder before retrying.",
+        ):
+            if token is self.trigger_pending:
+                self.trigger_pending = None
+                self.trigger.setEnabled(True)
+                message(reason)
+
+        QTimer.singleShot(12000, timeout)
+        message("Waiting for the camera JPEG…")
+        if self.cam.folder:
+            self.run(sony_remote_photo, lambda _: None, lambda e: timeout(str(e)))
+        else:
+            self.cam.commands.put("capture")
+
     def usb(self):
         if sys.platform == "win32":
-            self.note.setText(
-                "Connect with Sony Imaging Edge Remote, then watch its JPEG output folder."
-            )
+            self.watch()
         else:
             self.cam.start()
 
     def watch(self):
         path = QFileDialog.getExistingDirectory(
-            self, "Choose dedicated tether folder • imports existing JPEGs too"
+            self, "Select the Sony USB tether output folder • new JPEGs only"
         )
-        if path and not Path(path).is_relative_to(self.root):
-            self.cam.start(path)
+        if not path:
+            return
+        if Path(path).resolve().is_relative_to(self.root.resolve()):
+            QMessageBox.warning(
+                self,
+                "Choose a separate folder",
+                "Keep the Sony USB transfer folder outside Pictures/FocalCircuit.",
+            )
+            return
+        self.cam.start(path)
 
     def settings_camera(self, controls):
         while self.camera_row.count():
             self.camera_row.takeAt(0).widget().deleteLater()
-        for key, (value, choices) in controls.items():
+        for index, (key, (value, choices)) in enumerate(controls.items()):
             c = combo(choices)
             c.setCurrentText(value)
             c.textActivated.connect(lambda v, k=key: self.cam.commands.put((k, v)))
-            self.camera_row.addWidget(label(key))
-            self.camera_row.addWidget(c)
+            self.camera_row.addWidget(label(key), index // 4, (index % 4) * 2)
+            self.camera_row.addWidget(c, index // 4, (index % 4) * 2 + 1)
         self.controls.setVisible(bool(controls))
 
     def toggle(self):
+        if not self.cam.connected or self.cam.folder:
+            self.live.setChecked(False)
+            self.note.setText(
+                "Live view needs direct USB. Use Sony Remote for Windows live view."
+            )
         self.cam.live = self.live.isChecked()
 
     def frame(self, data):
@@ -482,6 +643,8 @@ class Window(QMainWindow):
         )
 
     def receive(self, data, source):
+        self.trigger_pending = None
+        self.trigger.setEnabled(True)
         if self.wizard and self.wizard.armed:
             self.wizard.receive(data)
             return
@@ -639,6 +802,10 @@ class Window(QMainWindow):
 
     def sync(self):
         self.size.setEnabled(self.preset["test"])
+        self.size.setToolTip(self.opts.get("paper", imaging.DEFAULT_PAPER))
+        self.logo_on.blockSignals(True)
+        self.logo_on.setChecked(self.opts.get("logo_on", True))
+        self.logo_on.blockSignals(False)
         self.size.blockSignals(True)
         self.size.setCurrentText(self.opts["size"])
         self.size.blockSignals(False)
@@ -648,6 +815,11 @@ class Window(QMainWindow):
             v.setText(str(s.value()))
             s.blockSignals(False)
         test = self.opts["test"]
+        self.send.setToolTip(
+            "Create local proofs only."
+            if test
+            else "Print photos, upload publicly, verify and print one QR page."
+        )
         self.send.setText("Create test proofs" if test else "Publish && print")
         self.mode.setText("TEST • Files only" if test else "LIVE • Public upload")
 
@@ -693,7 +865,7 @@ class Window(QMainWindow):
                 )
             )
 
-    def overlay(self):
+    def choose_logo(self):
         path, _ = QFileDialog.getOpenFileName(
             self, "Add transparent overlay", "", "PNG (*.png *.PNG)"
         )
@@ -706,9 +878,15 @@ class Window(QMainWindow):
                     im.load()
                 name = hashlib.sha256(data).hexdigest() + ".png"
                 atomic(self.root / name, data)
-                self.set_graphic(name)
+                return name
             except Exception as ex:
-                self.note.setText(str(ex))
+                QMessageBox.warning(self, "Cannot load logo", str(ex))
+
+    def overlay(self):
+        name = self.choose_logo()
+        if name:
+            self.logo_on.setChecked(True)
+            self.set_graphic(name)
 
     def set_graphic(self, name):
         self.graphic = Image.open(self.root / name).convert("RGBA") if name else None
@@ -717,17 +895,10 @@ class Window(QMainWindow):
         self.change("overlay", name)
 
     def drag(self, dx, dy):
-        if self.graphic and self.raw:
-            im = imaging.crop(self.raw, self.opts, True)
-            f = min(
-                im.width * self.opts["width"] / 100 / self.graphic.width,
-                im.height / self.graphic.height,
+        if self.graphic and self.raw and self.opts.get("logo_on", True):
+            imaging.move_logo(
+                self.opts, imaging.crop(self.raw, self.opts, True), self.graphic, dx, dy
             )
-            for k, d, used in [
-                ("x", dx, f * self.graphic.width / im.width),
-                ("y", dy, f * self.graphic.height / im.height),
-            ]:
-                self.opts[k] = max(0, min(1, self.opts[k] + d / max(0.001, 1 - used)))
             self.revision += 1
             self.draw()
 
@@ -764,6 +935,7 @@ class Window(QMainWindow):
                 "size",
                 "pan",
                 "overlay",
+                "logo_on",
                 "width",
                 "opacity",
                 "x",
@@ -843,6 +1015,8 @@ class Window(QMainWindow):
 
     def camera_change(self, text):
         if text.startswith("Disconnected"):
+            self.trigger_pending = None
+            self.trigger.setEnabled(True)
             self.ready.setText("Check camera")
 
     def setup_shoot(self):
@@ -986,7 +1160,9 @@ class Window(QMainWindow):
         if not self.current or not self.raw or not self.send.isEnabled():
             return
         j = self.current
-        if not self.opts["test"] and self.opts["size"] != self.preset["size"]:
+        if not self.opts["test"] and imaging.stock_key(
+            self.opts["size"], self.opts.get("paper", imaging.DEFAULT_PAPER)
+        ) != imaging.stock_key(self.preset["size"], self.preset["paper"]):
             self.note.setText(
                 "Load the correct stock in Shoot setup before approving this capture."
             )
@@ -1033,7 +1209,9 @@ class Window(QMainWindow):
             return
         if j["stage"] == "Held":
             self.station.save(j, j.pop("resume"))
-        if not j["options"]["test"] and j["options"]["size"] != self.preset["size"]:
+        if not j["options"]["test"] and imaging.stock_key(
+            j["options"]["size"], j["options"].get("paper", imaging.DEFAULT_PAPER)
+        ) != imaging.stock_key(self.preset["size"], self.preset["paper"]):
             self.note.setText("Held for matching paper • " + j["options"]["size"])
             return
         if not j["options"]["test"] and self.preset["test"]:
@@ -1077,7 +1255,9 @@ class Window(QMainWindow):
                 "Apply live Output settings before reprinting this event.",
             )
             return
-        if not j["options"]["test"] and j["options"]["size"] != self.preset["size"]:
+        if not j["options"]["test"] and imaging.stock_key(
+            j["options"]["size"], j["options"].get("paper", imaging.DEFAULT_PAPER)
+        ) != imaging.stock_key(self.preset["size"], self.preset["paper"]):
             QMessageBox.warning(
                 self,
                 "Different paper size",
@@ -1303,12 +1483,19 @@ def main():
         os.environ["QT_QPA_PLATFORM"] = "offscreen"
     app = QApplication(sys.argv)
     app.setStyleSheet(STYLE)
+    context = Context(app)
+    app.installEventFilter(context)
     if "--self-test" in sys.argv:
         import tempfile
 
         with tempfile.TemporaryDirectory() as folder:
             window = Window(folder)
             window.show()
+            from assistance import Help
+
+            help_window = Help(window, "Camera connection")
+            assert "USB" in help_window.text.toPlainText()
+            help_window.close()
             app.processEvents()
             if sys.platform == "linux":
                 import gphoto2 as gp

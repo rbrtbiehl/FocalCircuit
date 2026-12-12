@@ -18,6 +18,13 @@ from PIL import (
 
 LIMITS = dict(exposure=50, warmth=10, tint=10, contrast=10, saturation=10)
 NEUTRAL = dict.fromkeys(LIMITS, 0)
+DEFAULT_PAPER = "Canon Photo Paper Plus Glossy II"
+
+
+def stock_key(size, paper):
+    return size + "|" + paper.strip().casefold()
+
+
 SIZES = {"4x6": (1200, 1800), "5x7": (1500, 2100)}
 
 
@@ -98,7 +105,7 @@ def render(im, o, graphic=None):
                 radius=max(im.size) / 1600, percent=o["sharpness"], threshold=3
             )
         )
-    if graphic is not None:
+    if graphic is not None and o.get("logo_on", True):
         scale = min(
             out.width * o["width"] / 100 / graphic.width, out.height / graphic.height
         )
@@ -210,3 +217,15 @@ def sheet(url, size, code):
         anchor="mm",
     )
     return page.convert("1", dither=Image.Dither.NONE)
+
+
+def move_logo(options, canvas, layer, dx, dy):
+    scale = min(
+        canvas.width * options["width"] / 100 / layer.width,
+        canvas.height / layer.height,
+    )
+    for key, d, used in (
+        ("x", dx, scale * layer.width / canvas.width),
+        ("y", dy, scale * layer.height / canvas.height),
+    ):
+        options[key] = max(0, min(1, options[key] + d / max(0.001, 1 - used)))

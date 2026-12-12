@@ -12,6 +12,7 @@ args = [
     "--windowed",
     "--name=FocalCircuit",
     "--add-data=logo.svg:.",
+    "--add-data=GUIDE.md:.",
     "--add-data=icon.svg:.",
     "--exclude-module=PyQt5",
     "--exclude-module=PyQt6",

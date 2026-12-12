@@ -8,6 +8,7 @@ import uuid
 from urllib.parse import urlsplit
 
 import requests
+from PIL import Image
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QMessageBox,
+    QSpinBox,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -133,7 +135,16 @@ class Setup(QDialog):
             p.addWidget(label(text))
             p.addWidget(field)
         self.size = combo(list(imaging.SIZES))
-        self.size.setCurrentText(h.preset["size"])
+        self.size.setCurrentText("4x6")
+        self.stock = combo(
+            [
+                imaging.DEFAULT_PAPER,
+                "Canon Photo Paper Glossy",
+                "Canon Photo Paper Plus Semi-gloss",
+            ]
+        )
+        self.stock.setEditable(True)
+        row(p, label("Paper type"), self.stock)
         row(p, label("Borderless stock"), self.size)
         p.addStretch()
         p.addWidget(button("Check station and sign in", self.login, True))
@@ -147,16 +158,42 @@ class Setup(QDialog):
         row(
             p,
             button("USB", h.usb),
-            button("Watch folder", h.watch),
+            button("Sony USB folder", h.watch),
             button("Disconnect", h.cam.stop.set),
             button("Arm capture", self.arm),
             button("USB shutter", self.shutter),
         )
         self.view = View()
+        self.base = None
+        self.graphic = None
+        self.view.drag.connect(self.drag)
         p.addWidget(self.view, 1)
+        self.visible_logo = QCheckBox("Show logo")
+        self.width_logo = QSpinBox()
+        self.opacity = QSpinBox()
+        self.width_logo.setRange(1, 100)
+        self.opacity.setRange(0, 100)
+        for spin in (self.width_logo, self.opacity):
+            spin.setSuffix(" %")
+            spin.valueChanged.connect(self.redraw)
+        self.visible_logo.toggled.connect(self.redraw)
+        row(
+            p,
+            button("Load PNG", self.add_logo),
+            self.visible_logo,
+            label("Width"),
+            self.width_logo,
+            label("Opacity"),
+            self.opacity,
+        )
+        p.addWidget(
+            label(
+                "Drag on the test photo to position your logo. Turn it off without losing its placement."
+            )
+        )
         self.approve = button(
             "Approve this test photo",
-            lambda: self.advance("Inspect paper and quality settings."),
+            self.freeze,
             True,
         )
         self.approve.setEnabled(False)
@@ -165,6 +202,8 @@ class Setup(QDialog):
             "Choose two printers",
             "Select exactly two physical queues loaded with matching photo stock. Each receives one test image with color patches. Check actual edge coverage.",
         )
+        self.loaded = QCheckBox("Both printers and driver presets match this stock")
+        p.addWidget(self.loaded)
         self.queues = QListWidget()
         self.queues.setSelectionMode(QAbstractItemView.MultiSelection)
         p.addWidget(self.queues)
@@ -201,11 +240,16 @@ class Setup(QDialog):
         self.scanned = QCheckBox("I scanned the print and the correct photo opened")
         p.addWidget(self.scanned)
         p.addWidget(button("Run final checks and start shoot", self.finish, True))
+        from assistance import guide
+
+        box.addWidget(button("Help • F1", lambda: guide("Shoot setup")))
         self.advance(self.message.text(), 0)
 
     def advance(self, note, index=None):
         index = self.pages.currentIndex() + 1 if index is None else index
         self.pages.setCurrentIndex(index)
+        if index == 1:
+            self.arm()
         self.message.setText(note)
         self.title.setText(f"{index + 1} / 5     {self.titles[index]}")
 
@@ -236,6 +280,13 @@ class Setup(QDialog):
         if not self.shoot.text().strip() or not prefix(self.prefix.text()):
             self.message.setText("Enter a shoot name and public filename prefix.")
             return
+        paper = self.stock.currentText().strip()
+        if not paper:
+            self.message.setText("Enter the loaded paper type.")
+            return
+        self.loaded.setText(
+            f"Both printers set to {self.size.currentText()} • {paper} • Standard • Borderless"
+        )
         self.filename = prefix(self.prefix.text()) + "-test-" + self.code[:8]
         self.o = dict(
             self.h.preset,
@@ -244,8 +295,12 @@ class Setup(QDialog):
             site=self.site.text().strip().rstrip("/"),
             user=self.user.text(),
             size=self.size.currentText(),
+            paper=paper,
             test=False,
         )
+        self.visible_logo.setChecked(self.o.get("logo_on", True))
+        self.width_logo.setValue(self.o["width"])
+        self.opacity.setValue(self.o["opacity"])
         self.pw = self.password.text()
 
         def test():
@@ -262,34 +317,67 @@ class Setup(QDialog):
 
     def shutter(self):
         self.arm()
-        self.h.cam.commands.put("capture")
+        self.h.release()
 
     def receive(self, data):
         self.armed = False
 
         def render():
-            from PIL import Image
-
-            raw = imaging.load(io.BytesIO(data))
+            raw = imaging.load(io.BytesIO(data), True)
             atomic(self.folder / "original.jpg", data)
-            graphic = (
-                Image.open(self.h.root / self.o["overlay"]).convert("RGBA")
-                if self.o["overlay"]
-                else None
+            return imaging.crop(raw, self.o, True)
+
+        def ready(im):
+            self.base = im
+            if self.o["overlay"] and (self.h.root / self.o["overlay"]).is_file():
+                self.graphic = Image.open(self.h.root / self.o["overlay"]).convert(
+                    "RGBA"
+                )
+            self.redraw()
+            self.approve.setEnabled(True)
+            self.message.setText(
+                "Inspect crop, logo and focus. Rearm to replace the test shot."
             )
-            shot = imaging.render(imaging.crop(raw, self.o, web=True), self.o, graphic)
+
+        self.task(render, ready)
+
+    def add_logo(self):
+        name = self.h.choose_logo()
+        if name:
+            self.o["overlay"] = name
+            self.graphic = Image.open(self.h.root / name).convert("RGBA")
+            self.visible_logo.setChecked(True)
+            self.redraw()
+
+    def redraw(self):
+        if self.base is None:
+            return
+        self.o.update(
+            width=self.width_logo.value(),
+            opacity=self.opacity.value(),
+            logo_on=self.visible_logo.isChecked(),
+        )
+        self.view.display(imaging.render(self.base, self.o, self.graphic))
+
+    def drag(self, dx, dy):
+        if self.base and self.graphic and self.visible_logo.isChecked():
+            imaging.move_logo(self.o, self.base, self.graphic, dx, dy)
+            self.redraw()
+
+    def freeze(self):
+        def render():
+            raw = imaging.load(self.folder / "original.jpg")
+            shot = imaging.render(
+                imaging.crop(raw, self.o, web=True), self.o, self.graphic
+            )
             self.path = self.folder / (self.filename + ".jpg")
             shot.save(self.path, quality=92, subsampling=0)
             shot.thumbnail((1280, 1280))
             return shot
 
-        def ready(im):
-            self.shot = im
-            self.view.display(im)
-            self.approve.setEnabled(True)
-            self.message.setText(
-                "Test capture " + self.code[:8] + " • inspect crop and focus"
-            )
+        def ready(shot):
+            self.shot = shot
+            self.advance("Inspect paper and quality settings.")
 
         self.task(render, ready)
 
@@ -302,6 +390,9 @@ class Setup(QDialog):
         self.task(printers.names, fill)
 
     def targets(self):
+        if not self.loaded.isChecked():
+            self.message.setText("Check the loaded stock and each driver preset first.")
+            return
         self.names = [i.text() for i in self.queues.selectedItems()]
         if len(self.names) != 2:
             self.message.setText("Choose exactly two printers.")
@@ -339,6 +430,7 @@ class Setup(QDialog):
     def match(self):
         dialog = Match(self.h, live=True)
         dialog.test = False
+        dialog.paper = self.o["paper"]
         dialog.shot = self.shot
         for i, c in enumerate((dialog.a, dialog.b)):
             c.clear()
@@ -434,8 +526,24 @@ class Setup(QDialog):
             h.pool.addItems(self.names)
             h.pool.selectAll()
             h.output.setCurrentIndex(1)
-            h.preset.update({k: self.o[k] for k in ("size", "shoot", "prefix")})
-            h.opts["size"] = self.o["size"]
+            h.preset.update(
+                {
+                    k: self.o[k]
+                    for k in (
+                        "size",
+                        "paper",
+                        "shoot",
+                        "prefix",
+                        "logo_on",
+                        "overlay",
+                        "opacity",
+                        "width",
+                        "x",
+                        "y",
+                    )
+                }
+            )
+            h.opts.update(size=self.o["size"], paper=self.o["paper"])
             h.configure()
             atomic(
                 self.folder / "ready.json",
@@ -444,11 +552,14 @@ class Setup(QDialog):
                         site=self.o["site"],
                         printers=self.names,
                         size=self.o["size"],
+                        paper=self.o["paper"],
                         verified=time.time(),
                     )
                 ).encode(),
             )
-            h.ready.setText("Ready for shoot • " + self.o["size"])
+            h.ready.setText(
+                "Ready for shoot • " + self.o["size"] + " • " + self.o["paper"]
+            )
             h.note.setText(
                 space + " • Phone scan confirmed • Both printer tests approved"
             )
