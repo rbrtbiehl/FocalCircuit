@@ -540,12 +540,12 @@ class WindowsPreviewTests(unittest.TestCase):
 
         self.gui = win32gui
 
-        def create(title, x):
+        def create(title, x, style=6):
             hwnd = win32gui.CreateWindowEx(
                 0,
                 "STATIC",
                 title,
-                win32con.WS_OVERLAPPEDWINDOW | win32con.WS_VISIBLE | 6,
+                win32con.WS_OVERLAPPEDWINDOW | win32con.WS_VISIBLE | style,
                 x,
                 20,
                 300,
@@ -559,6 +559,7 @@ class WindowsPreviewTests(unittest.TestCase):
             win32gui.UpdateWindow(hwnd)
             return hwnd
 
+        self.create_window = create
         self.source = create("FocalCircuit synthetic source", 5)
         self.dest = create("FocalCircuit synthetic destination", 320)
 
@@ -594,7 +595,10 @@ class WindowsPreviewTests(unittest.TestCase):
 
             return enum_windows(include, arg)
 
-        self.gui.SetWindowText(self.source, "")
+        # The preview fixtures use SS_WHITERECT, which can ignore WM_SETTEXT.
+        # Give each text window its real initial caption and check the fixture.
+        self.source = self.create_window("", 5, style=0)
+        self.assertEqual(self.gui.GetWindowText(self.source), "")
         with (
             patch.object(self.gui, "EnumWindows", side_effect=synthetic_only),
             patch.object(
@@ -607,9 +611,13 @@ class WindowsPreviewTests(unittest.TestCase):
             self.assertEqual(sony.remote_window(), self.source)
             self.assertIn("blank caption = 1", sony.remote_report())
             with patch.object(self.gui, "GetClassName", return_value="#32770"):
-                self.gui.SetWindowText(self.source, "Remote - ILCE-7RM4A")
+                self.source = self.create_window("Remote - ILCE-7RM4A", 5, style=0)
+                self.assertEqual(
+                    self.gui.GetWindowText(self.source), "Remote - ILCE-7RM4A"
+                )
                 self.assertEqual(sony.remote_window(), self.source)
-                self.gui.SetWindowText(self.source, "Settings")
+                self.source = self.create_window("Settings", 5, style=0)
+                self.assertEqual(self.gui.GetWindowText(self.source), "Settings")
                 self.assertIn("prompt = 1", sony.remote_report())
                 with self.assertRaises(ValueError):
                     sony.remote_window()
