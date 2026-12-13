@@ -1,6 +1,6 @@
 # Before you run FocalCircuit on Windows
 
-For the FocalCircuit 0.6.1 Beta 3 Windows x64 trial. Start in Test. Close competing tether apps before Direct USB. Review TESTER.md for connection, fallback and rollback instructions.
+For the FocalCircuit 0.6.1 Beta 4 Windows x64 trial. Start in Test. Close competing tether apps before Direct USB. Review TESTER.md for connection, fallback and rollback instructions.
 
 ## 1. Check the laptop without installing anything
 
@@ -56,9 +56,13 @@ Look for these results. A warning means the check needs attention or a manual ch
 
 For an Imaging Edge preview trial, check that a moving picture appears in **Remote**. Press **Ctrl+L** only if it is hidden. Keep Remote restored. [Windows window capture](https://learn.microsoft.com/en-us/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createforwindow) requires Windows 10 build 18362 or later. The **Windows thumbnail** option uses a separate method.
 
-## 3. Verify and install the setup ZIP
+## 3. Verify and install FocalCircuit
 
-Use the supplied SHA256SUMS and matching ZIP. Run `Get-FileHash .\FocalCircuit-Windows-x64-Setup-0.6.1-beta.3.zip` in PowerShell from the download folder. Proceed only if the SHA-256 matches. Install Python 3.12 x64 with the Windows Python launcher. Extract the setup ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run Setup.cmd with internet access to install packages from PyPI and the model from Google. After the self-test passes, open FocalCircuit.cmd.
+Use Windows x64 with internet access for setup. The installer checks for standard 64-bit Python 3.12, 3.13 or 3.14. If prompted, click **Download Python 3.14 x64**, run the Python.org installer with pip, then return to setup and click **Check again**. Leave Python installed. See [the installation checklist](TESTER.md) for checksum verification, terms and the manual ZIP option.
+
+If media components are missing on Windows N or KN, add Microsoft's [Media Feature Pack](https://support.microsoft.com/en-us/windows/experience/platform-variants/media-feature-pack-for-windows-n) and restart Windows. If the station test reports a missing Visual C++ runtime, use the [Microsoft x64 installer](https://aka.ms/vc14/vc_redist.x64.exe) to install or repair it. Use **Retry** after resolving download or model failures. Check setup.log for the last step.
+
+Use the supplied SHA256SUMS and matching ZIP. Run `Get-FileHash .\FocalCircuit-Windows-x64-Setup-0.6.1-beta.4.zip` in PowerShell from the download folder. Proceed only if the SHA-256 matches. Extract the manual ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run **Setup.cmd**. If a prerequisite is missing, press **D** to open its download or help page, complete the installation, then press **R** to check again. After the self-test passes, open **FocalCircuit.cmd**.
 
 To repeat the offline self-test, run `.\.venv\Scripts\python.exe app.py --self-test` from the extracted folder in PowerShell. Expect exit code zero.
 

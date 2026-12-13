@@ -21,7 +21,7 @@ For each body, follow TESTER.md. Record model and firmware, negotiated USB proto
 
 Record actual sheet order, outstanding defects, operator approval and release decision.
 
-## Tester release gate · 0.6.1-beta.3
+## Tester release gate · 0.6.1-beta.4
 
 This is an attended engineering trial. Do not run it at a paid event until all relevant rows above pass with actual equipment. Automated coverage includes simulation, fault injection, QR decoding, file checks, a model startup check and UI actions. None of the physical rows above have been signed off.
 
@@ -42,14 +42,14 @@ For bug reports include OS, version, printer queue, media, camera body and firmw
 
 - Open Setup tips and follow the Windows checklist. Open Camera from both the toolbar and the light. Verify the chosen Remote window matches the JPEG folder. Switch only after all transfers finish. Confirm a stale selection never fires another camera.
 - Check queue name, port and driver in Output. Replace one queue, apply and confirm previously queued work remains assigned. Check that aliases of a numbered USB port cannot be used as two printers.
-- Verify the setup ZIP checksum, run Setup.cmd in a clean directory and test FocalCircuit.cmd and rollback.
+- Try the named EXE without Python. Check the download link, install Python, click Check again in the same window and verify the shortcut. Try cancellation and retry after a network interruption. Confirm a working Python without the launcher is found. Verify the manual setup ZIP and test Setup.cmd, FocalCircuit.cmd and rollback.
 
 
 - On the a7R IV use Single Shooting and JPEG Fine. Verify that the 800 ms software hold focuses and transfers exactly one image each for the setup shutter, F8, main shutter and mirror shutter. Try 1200 ms, restart, and check the saved setting. Check Quick tap with pre-focus. Check that losing Remote focus ends the hold and never retries. Inspect the folder before attempting another exposure.
 
 - In Sony Remote disable Viewer previews. Verify the physical shutter, top-row 1 in Remote, and Shutter and F8 in FocalCircuit separately. Expect exactly one JPEG each. Confirm one ARW-only transfer warns and RAW plus JPEG imports once. Check focus after the transfer.
 - Maximize FocalCircuit, disable both Sony program previews and enable Keep on top. Take three physical shots and one software shot. Confirm no Viewer or Remote window covers review, four distinct files arrive and the Live view checkbox agrees with the main one. Restart and confirm the setting. Try Show Remote, open printer settings, switch back and check that the pin resumes each time. Uncheck it and confirm normal window switching.
-- On Windows check for 0.6.1 • Beta 3 in the title. Test the Imaging Edge fallback with a matching Remote window and folder. Move a hand in front of the lens. Record the frame count and confirm motion visually in Window capture, then try Windows thumbnail. Toggle the Sony feed, resize and check the crop. Minimize and close Remote to test error messages. Restore one Remote window and click Reconnect. Take one shot, check return to JPEG review, then disconnect. No shortcut should run against another application.
+- On Windows check for 0.6.1 • Beta 4 in the title. Test the Imaging Edge fallback with a matching Remote window and folder. Move a hand in front of the lens. Record the frame count and confirm motion visually in Window capture, then try Windows thumbnail. Toggle the Sony feed, resize and check the crop. Minimize and close Remote to test error messages. Restore one Remote window and click Reconnect. Take one shot, check return to JPEG review, then disconnect. No shortcut should run against another application.
 - Click both printer lights. Check that both selections remain after refresh. Open each driver's preferences, change paper and check the reported size and margins. Restore the correct stock before testing.
 - Search Photos by name and filter queued, skipped, completed and reprinted jobs. Confirm the selected preview always matches and browsing never prints.
 

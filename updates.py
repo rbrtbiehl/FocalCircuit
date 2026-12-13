@@ -15,7 +15,7 @@ from urllib.parse import urljoin, urlsplit
 
 import requests
 
-VERSION = "0.6.1-beta.3"
+VERSION = "0.6.1-beta.4"
 REPO = "rbrtbiehl/FocalCircuit"
 RELEASES = "https://github.com/" + REPO + "/releases"
 API = "https://api.github.com/repos/" + REPO + "/releases?per_page=100"
@@ -266,7 +266,7 @@ def open_updates(host):
             box = QVBoxLayout(self)
             box.addWidget(label("Windows   /   " + display(VERSION), "heading"))
             info = label(
-                "Check GitHub for newer betas and stable builds. For setup ZIPs, open Releases and install in a fresh folder. This USB beta uses a separate archive. Keep both folders for rollback."
+                "Check GitHub for newer betas and stable builds. Open Releases for the FocalCircuit installer and matching checksum. Back up your USB beta archive and close the station before installing."
             )
             info.setWordWrap(True)
             box.addWidget(info)
@@ -345,7 +345,7 @@ def open_updates(host):
                 return
             if isinstance(release, str):
                 self.message.setText(
-                    f"{display(release)} available. Open Releases for the setup ZIP and checksum."
+                    f"{display(release)} available. Open Releases for the FocalCircuit installer and checksum."
                 )
                 return
             self.release = release

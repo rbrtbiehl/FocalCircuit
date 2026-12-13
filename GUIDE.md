@@ -2,7 +2,7 @@
 
 ## Start here
 
-**FocalCircuit 0.6.1 • Beta 3 for Windows x64.** Open **Setup tips** on the main toolbar for the Windows checklist. Click a camera or printer light for its connection settings. **Updates** checks for a new Windows release.
+**FocalCircuit 0.6.1 • Beta 4 for Windows x64.** Open **Setup tips** on the main toolbar for the Windows checklist. Click a camera or printer light for its connection settings. **Updates** checks for a new Windows release.
 
 FocalCircuit is a test build for attended event photography. Press **F1** anywhere to open this guide. Search by keyword, select a topic and press Enter to find the next occurrence. Hover over a control for a short explanation.
 
@@ -22,11 +22,11 @@ FocalCircuit is a test build for attended event photography. Press **F1** anywhe
 - Use one USB-tethered Sony body, a data-capable cable, stable power and JPEG capture. Target bodies are a7 II (ILCE-7M2), a7 III (ILCE-7M3) and a7R IV (ILCE-7RM4 or RM4A). A supported USB control entry alone does not confirm physical shutter transfer or live preview. Test each firmware and body. Additional bodies require a successful Sony Remote transfer test.
 - Use one or two physical printers for Print only, or two for Live. Give each Windows queue a distinct name. Target models are Canon PIXMA G1220 and G1230. Have matching ink, stock, spare sheets and a working Windows driver for each printer. Print a system test sheet before launching the station.
 - Live delivery requires a reachable HTTPS WordPress site, an uploader account and a WordPress application password. An OpenAI API key is optional. Local Auto and portrait checks work without a cloud key.
-- Portable builds include the application runtime and face model. Source builds additionally require Python 3.12, the dependencies below and internet access to download packages and the model.
+- The Windows installer needs a working internet connection to PyPI, files.pythonhosted.org and storage.googleapis.com. Allow several GB for installation and reserve extra space for photos. Windows N/KN may need the Media Feature Pack.
 
 ## Windows setup checklist
 
-Install Python 3.12 x64 with the Windows Python launcher. Extract the setup ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run Setup.cmd with internet access to install packages from PyPI and the model from Google. After the self-test passes, open FocalCircuit.cmd.
+Use Windows x64 with internet access for setup. The installer checks for standard 64-bit Python 3.12, 3.13 or 3.14. If prompted, click **Download Python 3.14 x64**, run the Python.org installer with pip, then return to setup and click **Check again**. Leave Python installed. See [the installation checklist](TESTER.md) for checksum verification, terms and the manual ZIP option.
 
 1. **Start safely.** The station opens in Test. For a paper-free rehearsal click New test shot, then Create test proofs. Check Print queue for Done. Choose **Print only** for physical photos without a website. Use **Live** only when the WordPress account and public photo hosting are ready.
 2. **Choose a source.** Use Camera → Simulator to rehearse without equipment. For Direct USB, quit Imaging Edge and all tether apps. Connect one powered body in USB PC Remote mode. Set stills, JPEG Fine, full size and Single Shooting.
@@ -240,4 +240,4 @@ If all queues are unavailable, wait for a healthy printer and retry the unsubmit
 
 ## Updates and rollback
 
-Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit-USB-Beta. Download the Windows setup ZIP from GitHub Releases and verify it against SHA256SUMS. Install Python 3.12 x64 with the Windows Python launcher. Extract the setup ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run Setup.cmd with internet access to install packages from PyPI and the model from Google. After the self-test passes, open FocalCircuit.cmd. Keep your old folder for rollback. Older portable versions require this manual upgrade.
+Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit-USB-Beta. Use the named FocalCircuit installer from GitHub Releases and verify the matching checksum. Follow [the installer steps](TESTER.md). Keep the old folder for rollback. Beta 3 and Beta 4 use the same USB beta archive. Run only one station at a time.

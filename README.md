@@ -7,17 +7,17 @@
 
 **Capture. Print. Deliver.** Camera control, on-site printing, and QR delivery for event photographers.
 
-**Direct USB trial · Windows x64 · 0.6.1 Beta 3**
+**Direct USB trial · Windows x64 · 0.6.1 Beta 4**
 
-[**Download Setup.exe for Windows x64**](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.3/Setup.exe) · [EXE checksum](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.3/Setup.exe.sha256) · [Manual setup ZIP](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.3/FocalCircuit-Windows-x64-Setup-0.6.1-beta.3.zip) · [Checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.3/SHA256SUMS)
+[**Download FocalCircuit-Setup-0.6.1-beta.4-x64.exe for Windows x64**](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.4/FocalCircuit-Setup-0.6.1-beta.4-x64.exe) · [EXE checksum](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.4/FocalCircuit-Setup-0.6.1-beta.4-x64.exe.sha256) · [Manual setup ZIP](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.4/FocalCircuit-Windows-x64-Setup-0.6.1-beta.4.zip) · [Checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.4/SHA256SUMS)
 
-[Beta 3 prerelease](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.3) · [Software terms](SOFTWARE-TERMS.md) · [Third-party notices](THIRD-PARTY.md)
+[Beta 4 prerelease](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.4) · [Software terms](SOFTWARE-TERMS.md) · [Third-party notices](THIRD-PARTY.md)
 
-Install Python 3.12 x64 with the Windows launcher first. The unsigned installer downloads the dependencies and portrait model. Try Camera → Simulator before connecting equipment. See [the test checklist](TESTER.md) and [the operator guide](GUIDE.md). Beta 3 keeps its orders and settings separate under Pictures/FocalCircuit-USB-Beta. The existing [Beta 2 release](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.2) is a rollback option.
+The installer checks for Python and guides you through installing it if needed. Try Camera → Simulator before connecting equipment. See [the test checklist](TESTER.md) and [the operator guide](GUIDE.md). The existing [Beta 2 release](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.2) is a rollback option.
 
 ![Live controls with the built-in simulator](docs/screenshots/usb-simulator.png)
 
-Windows setup requires 64-bit Python 3.12 and internet during setup. Older portable builds and Linux downloads have been retired. See [software terms](SOFTWARE-TERMS.md) and [third-party components](THIRD-PARTY.md). Installation and use at paid events are permitted. Redistribution and branding rights are reserved subject to the terms.
+Setup requires internet access for dependencies and the portrait model. Older portable builds and Linux downloads have been retired. See [software terms](SOFTWARE-TERMS.md) and [third-party components](THIRD-PARTY.md). Installation and use at paid events are permitted. Redistribution and branding rights are reserved subject to the terms.
 
 ![Tethered camera, laptop, and event photo printer](docs/brand/event-station-hero.webp)
 
@@ -39,15 +39,20 @@ These screenshots show the actual Beta 1 interface with a sample photo and local
 
 ### Start on Windows
 
-For the installer, install [Python 3.12 x64](https://www.python.org/downloads/windows/) with the Windows launcher. Close the previous station and back up Pictures\FocalCircuit. Use the supplied **Setup.exe** and **Setup.exe.sha256**. In PowerShell, compare `Get-FileHash .\Setup.exe` against the checksum before running the unsigned installer.
+1. Close any running station. Back up the USB beta archive in Pictures\FocalCircuit-USB-Beta. Beta 3 and Beta 4 share that archive. The older Beta 2 archive is separate.
+2. Check the unsigned **FocalCircuit-Setup-0.6.1-beta.4-x64.exe** against its **.sha256** file. In PowerShell run `Get-FileHash .\FocalCircuit-Setup-0.6.1-beta.4-x64.exe` in the download folder and compare the full hash. Stop if they differ.
+3. Run the installer and review the terms and third-party notices. Click **Accept and install**.
+4. Setup looks for standard 64-bit CPython 3.12, 3.13 or 3.14 with pip. If asked, click **Download Python 3.14 x64**, run the installer from [Python.org](https://www.python.org/downloads/release/python-31411/) and choose **Install Now**. Leave FocalCircuit setup open, then click **Check again**. The Python launcher and PATH changes are optional.
+5. Stay online while setup installs the libraries, checks the Google model and tests a simulated photo and proof. **Retry** repeats the checks after a failure. For details use **Open setup folder** and read **setup.log**.
+6. Use the **FocalCircuit 0.6.1 Beta 4** desktop shortcut for future launches. Keep Python installed.
 
-Double-click **Setup.exe**, review the terms in the folder it opens, then continue. Setup downloads packages and the portrait model and runs an offline self-test. After setup passes, launch the app from the **FocalCircuit 0.6.1 Beta 3** desktop shortcut. Running Setup.exe again creates a fresh installation and redirects the shortcut.
+Running the installer again creates a new per-user installation and redirects the Beta 4 shortcut.
 
 ### Manual ZIP installation and first test
 
 1. Download the setup ZIP and compare its SHA-256 with SHA256SUMS using the [preflight guide](PREINSTALL.md).
-2. Close previous versions and back up Pictures\FocalCircuit.
-3. Install Python 3.12 x64 with the Windows Python launcher. Extract the setup ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run Setup.cmd with internet access to install packages from PyPI and the model from Google. After the self-test passes, open FocalCircuit.cmd.
+2. Close previous versions and back up Pictures\FocalCircuit-USB-Beta.
+3. Extract the manual ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run **Setup.cmd**. If a prerequisite is missing, press **D** to open its download or help page, complete the installation, then press **R** to check again. After the self-test passes, open **FocalCircuit.cmd**.
 4. In **TEST • Files only**, click **New test shot**, then **Create test proofs**. Look for **Done** in **Print queue**. This first test uses no paper or WordPress account.
 5. For Direct USB, quit Imaging Edge and competing programs, connect one body in PC Remote mode and choose **Camera → Direct USB**. Try a physical shot first. Check **Live view**, available settings and F8. **Simulator** allows offline rehearsal. **Watch a folder** and **Wireless** are physical-shutter alternatives.
 
@@ -55,7 +60,7 @@ Double-click **Setup.exe**, review the terms in the folder it opens, then contin
 
 ### Updating FocalCircuit
 
-Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit. Download the Windows setup ZIP from GitHub Releases and verify it against SHA256SUMS. Install Python 3.12 x64 with the Windows Python launcher. Extract the setup ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run Setup.cmd with internet access to install packages from PyPI and the model from Google. After the self-test passes, open FocalCircuit.cmd. Keep your old folder for rollback. Older portable versions require this manual upgrade.
+Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit-USB-Beta. Use the named FocalCircuit installer from GitHub Releases and verify the matching checksum. Follow [the installer steps](TESTER.md). Keep the old folder for rollback. Beta 3 and Beta 4 use the same USB beta archive. Run only one station at a time.
 
 ### Optional Imaging Edge fallback, printers and photos
 

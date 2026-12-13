@@ -1,16 +1,21 @@
-# FocalCircuit 0.6.1 Beta 3 • Direct USB trial
+# FocalCircuit 0.6.1 Beta 4 • Direct USB trial
 
 Use this build for an attended test on Windows x64. The Windows driver and physical cameras still need qualification. Close other versions before connecting. This beta uses its own shortcut and **Pictures\FocalCircuit-USB-Beta** for settings, orders and originals. It starts in **Test**, with no account or printer required.
 
-[**Download Setup.exe for Windows x64**](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.3/Setup.exe) · [EXE checksum](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.3/Setup.exe.sha256) · [Manual setup ZIP](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.3/FocalCircuit-Windows-x64-Setup-0.6.1-beta.3.zip) · [Checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.3/SHA256SUMS)
+[**Download FocalCircuit-Setup-0.6.1-beta.4-x64.exe for Windows x64**](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.4/FocalCircuit-Setup-0.6.1-beta.4-x64.exe) · [EXE checksum](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.4/FocalCircuit-Setup-0.6.1-beta.4-x64.exe.sha256) · [Manual setup ZIP](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.4/FocalCircuit-Windows-x64-Setup-0.6.1-beta.4.zip) · [Checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.4/SHA256SUMS)
 
-Read [the software terms](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.3/SOFTWARE-TERMS.md) and [third-party notices](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.3/THIRD-PARTY.md). For step-by-step help, see the [operator guide](https://github.com/rbrtbiehl/FocalCircuit/blob/v0.6.1-beta.3/GUIDE.md) and [hardware checklist](https://github.com/rbrtbiehl/FocalCircuit/blob/v0.6.1-beta.3/QUALIFICATION.md). [Beta 2](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.2) remains available for rollback.
+Read [the software terms](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.4/SOFTWARE-TERMS.md) and [third-party notices](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.4/THIRD-PARTY.md). For step-by-step help, see the [operator guide](https://github.com/rbrtbiehl/FocalCircuit/blob/v0.6.1-beta.4/GUIDE.md) and [hardware checklist](https://github.com/rbrtbiehl/FocalCircuit/blob/v0.6.1-beta.4/QUALIFICATION.md). [Beta 2](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.2) remains available for rollback.
 
 ## Install
 
-Install **Python 3.12 x64** with the Windows launcher. Compare PowerShell `Get-FileHash .\Setup.exe` with Setup.exe.sha256 before running the installer. Stop if they differ. Launch the unsigned **Setup.exe**, review the terms and continue. Setup downloads dependencies and the portrait model, then tests a simulated exposure and a proof. Allow it to finish. Open **FocalCircuit 0.6.1 Beta 3** on the desktop.
+1. Close any running station. Back up the USB beta archive in Pictures\FocalCircuit-USB-Beta. Beta 3 and Beta 4 share that archive. The older Beta 2 archive is separate.
+2. Check the unsigned **FocalCircuit-Setup-0.6.1-beta.4-x64.exe** against its **.sha256** file. In PowerShell run `Get-FileHash .\FocalCircuit-Setup-0.6.1-beta.4-x64.exe` in the download folder and compare the full hash. Stop if they differ.
+3. Run the installer and review the terms and third-party notices. Click **Accept and install**.
+4. Setup looks for standard 64-bit CPython 3.12, 3.13 or 3.14 with pip. If asked, click **Download Python 3.14 x64**, run the installer from [Python.org](https://www.python.org/downloads/release/python-31411/) and choose **Install Now**. Leave FocalCircuit setup open, then click **Check again**. The Python launcher and PATH changes are optional.
+5. Stay online while setup installs the libraries, checks the Google model and tests a simulated photo and proof. **Retry** repeats the checks after a failure. For details use **Open setup folder** and read **setup.log**.
+6. Use the **FocalCircuit 0.6.1 Beta 4** desktop shortcut for future launches. Keep Python installed.
 
-For the manual package, verify the ZIP against SHA256SUMS, extract it fully into a fresh writable directory, review SOFTWARE-TERMS.md and THIRD-PARTY.md, run **Setup.cmd**, then **FocalCircuit.cmd**. The ZIP runs the same station. It does not make a desktop shortcut.
+For the manual package, verify the ZIP against SHA256SUMS. Extract the manual ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run **Setup.cmd**. If a prerequisite is missing, press **D** to open its download or help page, complete the installation, then press **R** to check again. After the self-test passes, open **FocalCircuit.cmd**. This version creates no shortcut.
 
 ## Try it without a camera
 
@@ -32,4 +37,4 @@ Check **Photos** and the card first. The local **camera-inbox** contains the tra
 
 For another tether utility choose **Watch a folder**. For the original bridge choose **Imaging Edge** and match its Remote window and destination. **Wireless** is an optional FTPS receiver for compatible bodies. See GUIDE.md for setup. Disconnect one source before starting another.
 
-To go back, finish transfers and exit Beta 3. Open the previous shortcut. Its archive and settings are separate. Avoid reusing a live event filename prefix across builds. Keep the beta archive until all test shots are reconciled.
+To go back, finish transfers and exit Beta 4. Open the previous shortcut. Beta 3 shares the USB beta archive. Beta 2 uses a separate archive. Avoid reusing a live event filename prefix across builds. Keep the beta archive until all test shots are reconciled.

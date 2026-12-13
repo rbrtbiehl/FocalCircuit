@@ -4,7 +4,8 @@ The Windows setup ZIP contains FocalCircuit source files, launch scripts, origin
 
 | Component | Purpose and upstream terms |
 | --- | --- |
-| Python 3.12 x64 | Install separately from [Python.org](https://www.python.org/downloads/windows/). See the [Python license](https://docs.python.org/3.12/license.html). |
+| Python 3.12–3.14 x64 | Setup checks for a compatible installation and offers [Python.org’s Windows installer](https://www.python.org/downloads/release/python-31411/) if needed. See the [Python license](https://docs.python.org/3/license.html). |
+| Windows components | Optional repair links open Microsoft’s [Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) and [Media Feature Pack](https://support.microsoft.com/en-us/windows/experience/platform-variants/media-feature-pack-for-windows-n) resources. No Microsoft installer is bundled. |
 | PySide6 Essentials, Qt and Shiboken | User interface. See [Qt for Python licensing](https://doc.qt.io/qtforpython-6/licenses.html) and [Qt open-source obligations](https://www.qt.io/development/open-source-lgpl-obligations). |
 | Pillow, qrcode | Photo rendering and guest codes. [Pillow](https://pillow.readthedocs.io/en/stable/about.html#license) and [qrcode](https://pypi.org/project/qrcode/). |
 | Requests | Network access. [Requests license](https://github.com/psf/requests/blob/main/LICENSE). |
