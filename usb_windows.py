@@ -81,11 +81,13 @@ def library_paths(system, programs):
                     "",
                 ):
                     path = base / relative / dll
-                    if path.is_file() and path.resolve().is_relative_to(programs):
+                    if path.is_file() and path.resolve().is_relative_to(
+                        programs.resolve()
+                    ):
                         yield path, "Sony driver"
     store = system / "DriverStore" / "FileRepository"
     for path in store.glob("srcameradriver.inf_amd64_*/amd64/libusbK.dll"):
-        if path.is_file() and path.resolve().is_relative_to(store):
+        if path.is_file() and path.resolve().is_relative_to(store.resolve()):
             yield path, "Windows DriverStore"
 
 

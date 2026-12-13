@@ -21,7 +21,7 @@ class Setup : Form
     const string Title = "FocalCircuit 0.6.1 Beta 5";
     const string Folder = "FocalCircuit-0.6.1-Beta5";
     const string Installer = "FocalCircuit-Setup-0.6.1-beta.5-x64.exe";
-    const string Digest = "2405aae36f5b848b0bb837f1f1f5b5526e3735d2c577ea259be2a71f38f5e81a";
+    const string Digest = "642989c28b7930718ea8853dc6acdc13cede5b3f5bbb04ac4e49e6fd6be9fec3";
 
     static void CheckPackage()
     {

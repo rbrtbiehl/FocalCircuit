@@ -135,6 +135,17 @@ class WindowsDetection(unittest.TestCase):
                 [(path, "Sony driver")],
             )
 
+            # Windows can supply an 8.3 alias for an ancestor. Exercise the
+            # same canonical-vs-original comparison on other platforms too.
+            aliased = system / ".." / ".." / "Program Files"
+            self.assertEqual(
+                [
+                    (file.resolve(), source)
+                    for file, source in usb_windows.library_paths(system, aliased)
+                ],
+                [(path.resolve(), "Sony driver")],
+            )
+
     def test_windows_reports_visible_body_when_adapter_is_empty(self):
         aw = Mock()
         aw.AwDeviceList.return_value.__iter__ = lambda self: iter([])

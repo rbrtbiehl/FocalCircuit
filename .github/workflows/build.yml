@@ -5,7 +5,7 @@ permissions:
 env:
   TAG: v0.6.1-beta.5
   PACKAGE: FocalCircuit-Windows-x64-Setup-0.6.1-beta.5.zip
-  ZIP_SHA256: '2405aae36f5b848b0bb837f1f1f5b5526e3735d2c577ea259be2a71f38f5e81a'
+  ZIP_SHA256: '642989c28b7930718ea8853dc6acdc13cede5b3f5bbb04ac4e49e6fd6be9fec3'
   PYTHONUTF8: '1'
   FC_LOOPBACK: '1'
 jobs:
