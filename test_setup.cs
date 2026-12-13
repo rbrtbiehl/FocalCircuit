@@ -18,17 +18,20 @@ class SetupTests
         {
             bool retried = false;
             var buttons = form.Controls.OfType<Button>();
+            // Follow the same primary action as its label changes. The
+            // download button appears before it in the tab order.
+            var action = buttons.Single(button => button.Text == "Accept and install");
             form.Shown += delegate {
-                buttons.Single(button => button.Text == "Accept and install").PerformClick();
+                action.PerformClick();
                 timer.Start();
             };
             timer.Tick += delegate {
-                var action = buttons.FirstOrDefault(button => button.Enabled && button.Text != "Cancel");
-                if (action == null) return;
+                if (!action.Enabled) return;
                 if (retried || action.Text != "Check again" ||
                     !buttons.Any(button => button.Visible && button.Text.Contains("Python")) ||
                     Directory.Exists(Path.Combine(app, ".venv")))
                 {
+                    Console.Error.WriteLine("Unexpected installer state. Action = {0}, already retried = {1}", action.Text, retried);
                     Console.Error.WriteLine(File.ReadAllText(Path.Combine(app, "setup.log")));
                     form.DialogResult = DialogResult.Cancel;
                     return;
