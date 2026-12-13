@@ -7,7 +7,7 @@ from zipfile import ZipFile, ZipInfo
 FILES = """
 app.py assistance.py calibration.py calibration_ui.py camera.py connections.py
 gallery.py imaging.py indicators.py model.py portrait.py printers.py recovery.py
-remote_preview.py setup_shoot.py sony_windows.py station.py updates.py usb_driver.py usb_panel.py camera_worker.py wireless.py
+remote_preview.py setup_shoot.py sony_windows.py station.py updates.py usb_driver.py usb_windows.py usb_panel.py camera_worker.py wireless.py
 icon.svg logo.svg requirements.txt windows-preview.txt wireless-requirements.txt docs/brand/event-station-hero.webp GUIDE.md PREINSTALL.md
 QUALIFICATION.md TESTER.md SOFTWARE-TERMS.md THIRD-PARTY.md Setup.cmd setup_runtime.py FocalCircuit.cmd
 """.split()

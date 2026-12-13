@@ -3,9 +3,9 @@ on: [push, workflow_dispatch]
 permissions:
   contents: read
 env:
-  TAG: v0.6.1-beta.4
-  PACKAGE: FocalCircuit-Windows-x64-Setup-0.6.1-beta.4.zip
-  ZIP_SHA256: '7a0f6141e77f50e0c526a4a737a6fd9bf9dbfa998ca7a6a3577015fd63a49c91'
+  TAG: v0.6.1-beta.5
+  PACKAGE: FocalCircuit-Windows-x64-Setup-0.6.1-beta.5.zip
+  ZIP_SHA256: '2405aae36f5b848b0bb837f1f1f5b5526e3735d2c577ea259be2a71f38f5e81a'
   PYTHONUTF8: '1'
   FC_LOOPBACK: '1'
 jobs:
@@ -38,7 +38,7 @@ jobs:
           if ((Get-FileHash $env:PACKAGE).Hash -ne $env:ZIP_SHA256) { throw "Unexpected package" }
           "digest=$env:ZIP_SHA256" | Add-Content $env:GITHUB_OUTPUT
           Expand-Archive $env:PACKAGE -DestinationPath "$env:RUNNER_TEMP/Windows setup"
-          Set-Location "$env:RUNNER_TEMP/Windows setup/FocalCircuit-0.6.1-Beta4"
+          Set-Location "$env:RUNNER_TEMP/Windows setup/FocalCircuit-0.6.1-Beta5"
           $env:FC_PYTHON = (Get-Command python.exe).Source
           .\Setup.cmd --ci
           if ($LASTEXITCODE -ne 0) { throw "Setup.cmd failed" }
@@ -77,8 +77,8 @@ jobs:
         run: |
           if ((Get-FileHash $env:PACKAGE).Hash -ne $env:ZIP_SHA256) { throw "ZIP mismatch" }
           if ((Get-Content SHA256SUMS -First 1) -ne "$env:ZIP_SHA256  $env:PACKAGE") { throw "Invalid ZIP checksum file" }
-          if ((Get-FileHash FocalCircuit-Setup-0.6.1-beta.4-x64.exe).Hash -ne (Get-Content FocalCircuit-Setup-0.6.1-beta.4-x64.exe.sha256).Split(' ')[0]) { throw "EXE mismatch" }
-          $assets = @('FocalCircuit-Setup-0.6.1-beta.4-x64.exe', $env:PACKAGE, 'SOFTWARE-TERMS.md', 'THIRD-PARTY.md', 'TESTER.md', 'FocalCircuit-Setup-0.6.1-beta.4-x64.exe.sha256')
+          if ((Get-FileHash FocalCircuit-Setup-0.6.1-beta.5-x64.exe).Hash -ne (Get-Content FocalCircuit-Setup-0.6.1-beta.5-x64.exe.sha256).Split(' ')[0]) { throw "EXE mismatch" }
+          $assets = @('FocalCircuit-Setup-0.6.1-beta.5-x64.exe', $env:PACKAGE, 'SOFTWARE-TERMS.md', 'THIRD-PARTY.md', 'TESTER.md', 'FocalCircuit-Setup-0.6.1-beta.5-x64.exe.sha256')
           $assets | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $_" } | Set-Content SHA256SUMS -Encoding ascii
-          gh release create $env:TAG @assets SHA256SUMS --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --latest=false --title "FocalCircuit 0.6.1 Beta 4 · Direct USB for Windows x64" --notes-file TESTER.md
+          gh release create $env:TAG @assets SHA256SUMS --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --latest=false --title "FocalCircuit 0.6.1 Beta 5 · Direct USB for Windows x64" --notes-file TESTER.md
           if ($LASTEXITCODE -ne 0) { throw "Release creation failed" }

@@ -1,4 +1,4 @@
-name: Windows Beta 4 setup executable
+name: Windows Beta 5 setup executable
 on:
   workflow_call:
     inputs:
@@ -27,30 +27,30 @@ jobs:
           name: Windows-setup
       - name: Embed the verified manual setup package
         run: |
-          Copy-Item FocalCircuit-Windows-x64-Setup-0.6.1-beta.4.zip station.zip
+          Copy-Item FocalCircuit-Windows-x64-Setup-0.6.1-beta.5.zip station.zip
           if ((Get-FileHash station.zip).Hash -ne $env:EXPECTED_DIGEST) { throw "ZIP mismatch" }
           Expand-Archive docs/brand/focalcircuit-brand-kit.zip -DestinationPath brand
           Copy-Item 'brand/FocalCircuit Brand Kit/app-icons/focalcircuit-windows.ico' station.ico
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /platform:x64 /out:FocalCircuit-Setup-0.6.1-beta.4-x64.exe /win32icon:station.ico /resource:station.zip,station.zip /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll Setup.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /platform:x64 /out:FocalCircuit-Setup-0.6.1-beta.5-x64.exe /win32icon:station.ico /resource:station.zip,station.zip /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll Setup.cs
           if ($LASTEXITCODE -ne 0) { throw "Compile failed" }
       - name: Verify the missing Python dialog and continue in the same window
         run: |
           Expand-Archive station.zip -DestinationPath "$env:RUNNER_TEMP/setup retry"
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:exe /platform:x64 /out:SetupTests.exe /main:SetupTests /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll Setup.cs test_setup.cs
           if ($LASTEXITCODE -ne 0) { throw "Dialog test compile failed" }
-          .\SetupTests.exe "$env:RUNNER_TEMP/setup retry/FocalCircuit-0.6.1-Beta4"
+          .\SetupTests.exe "$env:RUNNER_TEMP/setup retry/FocalCircuit-0.6.1-Beta5"
           if ($LASTEXITCODE -ne 0) { throw "Missing Python recovery failed" }
       - name: Run installer and verify shortcut
         run: |
           foreach ($arg in @('--verify-package','--test-install')) {
-            $result = Start-Process .\FocalCircuit-Setup-0.6.1-beta.4-x64.exe -ArgumentList $arg -Wait -PassThru
+            $result = Start-Process .\FocalCircuit-Setup-0.6.1-beta.5-x64.exe -ArgumentList $arg -Wait -PassThru
             if ($result.ExitCode -ne 0) { throw "Installer failed $arg" }
           }
-          "$((Get-FileHash FocalCircuit-Setup-0.6.1-beta.4-x64.exe).Hash.ToLower())  FocalCircuit-Setup-0.6.1-beta.4-x64.exe" | Set-Content FocalCircuit-Setup-0.6.1-beta.4-x64.exe.sha256 -Encoding ascii
+          "$((Get-FileHash FocalCircuit-Setup-0.6.1-beta.5-x64.exe).Hash.ToLower())  FocalCircuit-Setup-0.6.1-beta.5-x64.exe" | Set-Content FocalCircuit-Setup-0.6.1-beta.5-x64.exe.sha256 -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: Setup-exe
           if-no-files-found: error
           path: |
-            FocalCircuit-Setup-0.6.1-beta.4-x64.exe
-            FocalCircuit-Setup-0.6.1-beta.4-x64.exe.sha256
+            FocalCircuit-Setup-0.6.1-beta.5-x64.exe
+            FocalCircuit-Setup-0.6.1-beta.5-x64.exe.sha256

@@ -56,7 +56,11 @@ def store_file(folder, key, data):
 
 
 def session(link, stop, folder, session_id, simulator):
-    backend = Simulator() if simulator else SonyUSB()
+    backend = (
+        Simulator()
+        if simulator
+        else SonyUSB(lambda text: link.send(("usb-report", text)))
+    )
     try:
         run_camera(link, stop, Path(folder), session_id, backend)
     except (EOFError, BrokenPipeError):

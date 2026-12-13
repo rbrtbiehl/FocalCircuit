@@ -28,18 +28,69 @@ USB_MODELS = {
 }
 
 
-def select_device(devices):
-    local = [d for d in devices if not d.ip_address and d.usb_vid == 0x054C]
-    if len(local) != 1 or local[0].usb_pid not in USB_MODELS:
+class NotFound(RuntimeError):
+    """No usable local camera yet. USB enumeration may still be settling."""
+
+
+def reported_model(device):
+    match = re.search(r"\bILCE-[A-Z0-9]+\b", (device.product or "").upper())
+    return match.group() if match else ""
+
+
+def select_device(devices, windows=None):
+    """Require a single supported USB body, corroborating incomplete WIA IDs."""
+    attached = [USB_MODELS[pid] for pid, _ in windows or () if pid in USB_MODELS]
+    candidates = []
+    other = []
+    for device in devices:
+        if device.ip_address or device.usb_vid not in (0, 0x054C):
+            continue
+        name = reported_model(device)
+        model = USB_MODELS.get(device.usb_pid)
+        if device.usb_vid == 0x054C and model:
+            if name and name != model:
+                raise RuntimeError(
+                    f"USB ID points to {model}, but the camera name differs. No camera opened."
+                )
+            candidates.append((device, model))
+        elif (not device.usb_pid or model) and len(attached) == 1:
+            # WIA can return a camera name without a parseable USB path.
+            # Never infer a body from the Windows inventory alone.
+            generic = (
+                device.product or ""
+            ).strip().casefold() == "sony remote control camera"
+            if (name == attached[0] or generic) and (not model or model == attached[0]):
+                candidates.append((device, attached[0]))
+            elif name and name in USB_MODELS.values():
+                raise RuntimeError(
+                    "Windows and the camera name disagree. Reconnect only one Sony."
+                )
+        elif device.usb_vid == 0x054C and device.usb_pid:
+            other.append(f"054C:{device.usb_pid:04X}")
+    if len(candidates) > 1 or len(attached) > 1:
         raise RuntimeError(
-            "Need one recognized Sony in USB PC Remote mode. Check cable, driver and other tether apps."
+            "Multiple Sony camera entries. Disconnect extra bodies and reconnect one camera."
         )
-    info = local[0]
-    model = USB_MODELS[info.usb_pid]
-    reported = re.search(r"ILCE-[A-Z0-9]+", info.product.upper())
-    if reported and reported.group() != model:
-        raise RuntimeError("Camera name and USB ID disagree. Check the connected body.")
-    return info, model
+    if candidates:
+        if attached and candidates[0][1] != attached[0]:
+            raise RuntimeError(
+                "Windows and the USB camera disagree. Unplug and reconnect one Sony."
+            )
+        return candidates[0]
+    if attached:
+        raise NotFound(
+            f"Windows sees {attached[0]}, but Direct USB cannot access it. Copy the USB report or use the Imaging Edge bridge."
+        )
+    if other or windows:
+        ids = other or [f"054C:{pid:04X}" for pid, _ in windows]
+        raise NotFound(
+            "Sony USB "
+            + ", ".join(ids[:3])
+            + " has no supported PC Remote match. Check PC Remote → On and connection method → USB."
+        )
+    raise NotFound(
+        "No Sony USB camera found. Check PC Remote → On and connection method → USB. Reconnect the cable. Copy the USB report."
+    )
 
 
 EDITABLE = {"ISO", "F_NUMBER", "SHUTTER_SPEED", "WHITE_BALANCE", "FOCUS_MODE"}
@@ -55,27 +106,105 @@ def check(result):
 
 
 class SonyUSB:
-    def __init__(self):
+    def __init__(self, report=None):
         self.devices = None
+        self.report = report
+        self.usb_library = None
+        self.backends = set()
+        self.issues = set()
+
+    def _log(self, level, message):
+        # Never store raw device strings, serials, network addresses or paths.
+        for name in ("WIA", "libusbk"):
+            if f"Checking backend '{name}'" in message:
+                self.backends.add(name)
+        for marker, reason in (
+            ("Failed to create WIA Device Manager", "WIA unavailable"),
+            ("Failed to initialize COM", "WIA initialization failed"),
+            ("Failed to load libusbk.dll", "libusbK unavailable"),
+            ("Failed to get proc address", "incompatible libusbK"),
+            ("Failed to open device", "USB access failed"),
+            ("Error getting", "USB descriptor error"),
+            ("Failed to enumerate USB devices", "USB enumeration failed"),
+        ):
+            if marker in message:
+                self.issues.add(reason)
+
+    def _summary(self, windows, devices, source, attempt):
+        if not self.report:
+            return
+        pnp = (
+            "unavailable"
+            if windows is None
+            else ", ".join(
+                f"054C:{pid:04X} {USB_MODELS.get(pid, 'other')} ({service})"
+                for pid, service in windows
+            )
+        )
+        seen = []
+        for item in devices:
+            model = reported_model(item)
+            if item.ip_address or not (
+                item.usb_vid == 0x054C or model in USB_MODELS.values()
+            ):
+                continue
+            label = model if model in USB_MODELS.values() else "unidentified"
+            seen.append(f"{item.usb_vid:04X}:{item.usb_pid:04X} {label}")
+        self.report(
+            "\n".join(
+                (
+                    f"Windows Sony USB devices: {pnp or 'none'}",
+                    f"Direct USB scan {attempt}: {', '.join(seen) or 'no matching camera'}",
+                    f"Available interfaces: {', '.join(sorted(self.backends)) or 'none reported'}",
+                    f"libusbK library: {source}",
+                    f"Driver notes: {', '.join(sorted(self.issues)) or 'none'}",
+                )
+            )
+        )
 
     def open(self):
         try:
             import awire
         except ImportError as exc:
             raise RuntimeError("Cannot load AlphaWire. Run Setup.cmd again.") from exc
+        import usb_windows
 
         self.wire = awire
-        awire.log_set_func(lambda *_: None)
+        self.usb_library, source = usb_windows.preload()
+        awire.log_set_func(self._log)
+        awire.log_set_level(awire.AwLogLevel.INFO)
         self.devices = awire.AwDeviceList()
-        check(self.devices.open())
-        check(self.devices.refresh())
-        # USB discovery is synchronous. Do not poll AlphaWire's network results.
-        info, model = select_device(self.devices)
+        if not self.devices.open():
+            self._summary(usb_windows.present_sony(), [], source, 0)
+            raise RuntimeError("No camera interface available. Copy the USB report.")
+        # Windows can take a moment to expose a PTP interface after Remote
+        # closes. Retry enumeration only, never a session, transfer or shutter.
+        for attempt in range(1, 5):
+            check(self.devices.refresh())
+            snapshot = list(self.devices)
+            windows = usb_windows.present_sony()
+            self._summary(windows, snapshot, source, attempt)
+            try:
+                info, model = select_device(snapshot, windows)
+                break
+            except NotFound:
+                if attempt == 4:
+                    raise
+                time.sleep(0.65)
+        awire.log_set_level(awire.AwLogLevel.WARNING)
         device, result = self.devices.open_device(info)
-        check(result)
+        if not result or device is None:
+            self._summary(windows, snapshot, source, attempt)
+            raise RuntimeError(
+                f"Detected {model} but Windows could not open it ({result!r}). Close tether apps and reconnect the USB cable."
+            )
         self.model = model
         self.control = device.open_control()
-        check(self.control.connect())
+        result = self.control.connect()
+        if not result:
+            raise RuntimeError(
+                f"Opened {model} but PC Remote negotiation failed ({result!r}). Reconnect in USB PC Remote mode."
+            )
         self.control.wait_for_writable()
         check(self.control.refresh_properties())
         return model + "   /   " + self.control.get_protocol_version().name

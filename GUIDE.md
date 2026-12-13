@@ -2,7 +2,7 @@
 
 ## Start here
 
-**FocalCircuit 0.6.1 • Beta 4 for Windows x64.** Open **Setup tips** on the main toolbar for the Windows checklist. Click a camera or printer light for its connection settings. **Updates** checks for a new Windows release.
+**FocalCircuit 0.6.1 • Beta 5 for Windows x64.** Open **Setup tips** on the main toolbar for the Windows checklist. Click a camera or printer light for its connection settings. **Updates** checks for a new Windows release.
 
 FocalCircuit is a test build for attended event photography. Press **F1** anywhere to open this guide. Search by keyword, select a topic and press Enter to find the next occurrence. Hover over a control for a short explanation.
 
@@ -45,6 +45,10 @@ Official resources include [Sony USB connection instructions](https://support.d-
 This beta stores settings and photos separately under **Pictures/FocalCircuit-USB-Beta**. Start in Test. The camera light and **Camera** button open the same panel. Wait for transfers, disconnect the current source, then switch. A listening folder or FTPS server confirms only that the receiver is open.
 
 **Direct USB.** Close Imaging Edge and any other import utility. Connect one supported target in stills mode and choose Single Shooting, full-size JPEG Fine. On [a7 II](https://helpguide.sony.net/ilc/1450/v1/en/contents/TP0000226675.html) and [a7 III](https://helpguide.sony.net/ilc/1720/v1/en/contents/TP0001667702.html) use USB Connection → PC Remote. On [a7R IV](https://helpguide.sony.net/ilc/1930/v1/en/contents/TP0002728092.html) or [IVA](https://helpguide.sony.net/ilc/2060/v1/en/contents/TP0002728092.html) choose Network → PC Remote Function and USB. Select PC+Camera, Original and JPEG Only for RAW+JPEG where available. Verify card backup. AlphaWire discovery can send local network discovery traffic. Only a single recognized USB body is opened. No driver is replaced.
+
+On an a7R IV or IVA, turn **Ctrl w/ Smartphone** off and check both **PC Remote → On** and **PC Remote Cnct Method → USB**. Sony Remote can also use Wi-Fi. Direct USB requires a USB connection.
+
+**If Windows and FocalCircuit disagree.** Leave the working Sony driver installed. The Camera panel stays open after a failed USB scan. **Copy USB report** copies a local summary without serial numbers, network addresses or filenames. If Windows sees the body but Direct USB cannot open it, let all transfers finish, unplug and reconnect once. If needed, open Sony Remote, click **Use Imaging Edge bridge**, select the matching Remote window and JPEG folder, and connect. The bridge requires Remote to stay open. No driver change is needed to use the bridge.
 
 Click **Connect** and wait for the model and protocol. Test a physical press first. **Live view** shows in-camera frames and controls in the station. **Back to review** exits without taking a picture. The first JPEG also returns to review. Earlier open orders stay selected. **Photos** shows new reviews. Preview frames do not enter the queue. The preview counter measures frames received. Check actual movement.
 
@@ -240,4 +244,4 @@ If all queues are unavailable, wait for a healthy printer and retry the unsubmit
 
 ## Updates and rollback
 
-Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit-USB-Beta. Use the named FocalCircuit installer from GitHub Releases and verify the matching checksum. Follow [the installer steps](TESTER.md). Keep the old folder for rollback. Beta 3 and Beta 4 use the same USB beta archive. Run only one station at a time.
+Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit-USB-Beta. Use the named FocalCircuit installer from GitHub Releases and verify the matching checksum. Follow [the installer steps](TESTER.md). Keep the old folder for rollback. Betas 3, 4 and 5 use the same USB beta archive. Run only one station at a time.

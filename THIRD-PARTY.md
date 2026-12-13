@@ -17,7 +17,7 @@ The Windows setup ZIP contains FocalCircuit source files, launch scripts, origin
 
 For exact local versions run `.venv\Scripts\python.exe -m pip list` from the extracted folder. Wheel notices are typically under `.venv\Lib\site-packages` in the package or its corresponding .dist-info directory. Users may inspect, modify, replace, and debug compatible library versions under the applicable licenses. Keep a separate copy of customized environments before running setup again.
 
-Sony Imaging Edge Remote is optional. It and printer drivers are installed separately under their vendors’ terms. Online publishing and optional AI features use services configured by the operator.
+Direct USB can load an existing [libusbK](https://github.com/mcuee/libusbk) library from Windows or a locally installed Sony driver. The installer does not distribute that library or change device drivers. Sony Imaging Edge Remote is optional. It and printer drivers are installed separately under their vendors’ terms. Online publishing and optional AI features use services configured by the operator.
 
 ## AlphaWire 0.1.2 • MIT notice
 

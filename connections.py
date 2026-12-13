@@ -5,6 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import QItemSelectionModel, Qt, QTimer
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QComboBox,
     QDialog,
     QFileDialog,
@@ -43,6 +44,7 @@ class CameraConnection(QDialog):
         self.cam = host.cam
         self.setWindowTitle("FocalCircuit   /   Camera connection")
         self.resize(665, 330)
+        self.waiting_for_usb = False
         layout = QVBoxLayout(self)
         self.route = QComboBox()
         for key, text in (
@@ -136,6 +138,21 @@ class CameraConnection(QDialog):
         self.message = tip("")
         self.message.setStyleSheet("color:#99e7c5")
         layout.addWidget(self.message)
+        self.diagnostics = QWidget()
+        details = QVBoxLayout(self.diagnostics)
+        details.setContentsMargins(0, 6, 0, 10)
+        self.usb_details = tip("")
+        self.usb_details.setStyleSheet(
+            "background:#191f35; color:#dbe3ff; padding:12px; border-radius:7px"
+        )
+        details.addWidget(self.usb_details)
+        self.copy_usb = button("Copy USB report", self.copy_report)
+        self.use_bridge = button(
+            "Use Imaging Edge bridge",
+            lambda: self.route.setCurrentIndex(self.route.findData("remote")),
+        )
+        row(details, self.copy_usb, self.use_bridge)
+        layout.addWidget(self.diagnostics)
         self.connect_button = button("Connect", self.connect_camera, True)
         self.disconnect_button = button("Disconnect", self.disconnect_camera)
         self.recover_button = button("Recover JPEG", self.recover)
@@ -203,10 +220,40 @@ class CameraConnection(QDialog):
             not busy and not self.host.tether.archiving and not self.host.wizard
         )
 
+        show_report = (
+            self.route.currentData() == "usb" and bool(self.cam.usb_report) and not busy
+        )
+        self.diagnostics.setVisible(show_report)
+        if show_report:
+            self.info.hide()
+            self.usb_details.setText(self.cam.usb_report)
+            self.usb_details.ensurePolished()
+            self.usb_details.setMinimumHeight(
+                self.usb_details.heightForWidth(max(430, self.width() - 60)) + 12
+            )
+            self.diagnostics.layout().invalidate()
+            self.layout().invalidate()
+            self.resize(self.width(), max(self.height(), self.sizeHint().height() + 24))
+
+    def copy_report(self):
+        from updates import VERSION
+
+        QApplication.clipboard().setText(
+            f"FocalCircuit {VERSION} • Direct USB\n" + self.cam.usb_report
+        )
+        self.copy_usb.setText("USB report copied")
+
     def status(self, text):
-        self.update_state()
         self.message.setText(text)
+        self.update_state()
+        self.message.setStyleSheet(
+            "color:#ffd594" if text.startswith("Disconnected") else "color:#99e7c5"
+        )
+        if text.startswith("Connected") and self.waiting_for_usb:
+            self.waiting_for_usb = False
+            self.accept()
         if text.startswith("Disconnected"):
+            self.waiting_for_usb = False
             QTimer.singleShot(120, self, self.update_state)
 
     def show_password(self):
@@ -379,8 +426,13 @@ class CameraConnection(QDialog):
             self.host.lights.last_shot = 0
             self.host.ready.setText("Check camera")
             self.cam.status.emit("Connecting • Wait for camera ready before shooting.")
+            self.waiting_for_usb = mode == "usb"
+            self.copy_usb.setText("Copy USB report")
             self.cam.start(self.host.tether.inbox, mode)
-            self.accept()
+            if mode == "usb":
+                self.update_state()
+            else:
+                self.accept()
             return
         try:
             raw = self.path.text().strip()

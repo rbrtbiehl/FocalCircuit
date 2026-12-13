@@ -28,6 +28,7 @@ class Camera(QObject):
         self.credentials = None
         self.peer = ""
         self.model = self.last = self.session = ""
+        self.usb_report = ""
         self.settings = {}
         self.pending = self.sequence = 0
         self.changing = False
@@ -52,6 +53,8 @@ class Camera(QObject):
         if self.running():
             return
         self.mode = mode
+        if mode == "usb":
+            self.usb_report = ""
         self.folder = folder
         self.stop.clear()
         self.wake.clear()
@@ -128,6 +131,9 @@ class Camera(QObject):
                     event = parent.recv()
                     if not cancel.is_set():
                         deadline = time.monotonic() + 25
+                    if event[0] == "usb-report":
+                        self.usb_report = event[1]
+                        continue
                     if event[0] == "error":
                         raise RuntimeError(event[1])
                     if event[0] == "file":

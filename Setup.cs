@@ -11,17 +11,17 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("FocalCircuit Windows Setup")]
 [assembly: AssemblyProduct("FocalCircuit")]
-[assembly: AssemblyDescription("FocalCircuit 0.6.1 Beta 4 Direct USB installer for Windows x64")]
-[assembly: AssemblyVersion("0.6.1.4")]
-[assembly: AssemblyFileVersion("0.6.1.4")]
-[assembly: AssemblyInformationalVersion("0.6.1-beta.4")]
+[assembly: AssemblyDescription("FocalCircuit 0.6.1 Beta 5 Direct USB installer for Windows x64")]
+[assembly: AssemblyVersion("0.6.1.5")]
+[assembly: AssemblyFileVersion("0.6.1.5")]
+[assembly: AssemblyInformationalVersion("0.6.1-beta.5")]
 
 class Setup : Form
 {
-    const string Title = "FocalCircuit 0.6.1 Beta 4";
-    const string Folder = "FocalCircuit-0.6.1-Beta4";
-    const string Installer = "FocalCircuit-Setup-0.6.1-beta.4-x64.exe";
-    const string Digest = "7a0f6141e77f50e0c526a4a737a6fd9bf9dbfa998ca7a6a3577015fd63a49c91";
+    const string Title = "FocalCircuit 0.6.1 Beta 5";
+    const string Folder = "FocalCircuit-0.6.1-Beta5";
+    const string Installer = "FocalCircuit-Setup-0.6.1-beta.5-x64.exe";
+    const string Digest = "2405aae36f5b848b0bb837f1f1f5b5526e3735d2c577ea259be2a71f38f5e81a";
 
     static void CheckPackage()
     {
@@ -32,7 +32,7 @@ class Setup : Form
             if (value != Digest) throw new InvalidDataException("Embedded station archive checksum mismatch.");
             data.Position = 0;
             using (ZipArchive zip = new ZipArchive(data))
-                foreach (string name in new [] {"Setup.cmd", "setup_runtime.py", "app.py", "camera_worker.py", "usb_driver.py", "wireless.py", "SOFTWARE-TERMS.md", "THIRD-PARTY.md", "TESTER.md"})
+                foreach (string name in new [] {"Setup.cmd", "setup_runtime.py", "app.py", "camera_worker.py", "usb_driver.py", "usb_windows.py", "wireless.py", "SOFTWARE-TERMS.md", "THIRD-PARTY.md", "TESTER.md"})
                     if (zip.GetEntry(Folder + "/" + name) == null)
                         throw new InvalidDataException("Missing " + name);
         }

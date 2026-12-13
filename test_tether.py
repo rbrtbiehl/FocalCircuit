@@ -229,6 +229,29 @@ class OperatorTests(unittest.TestCase):
         h.station.db.close()
         self.tmp.cleanup()
 
+    def test_usb_detection_failure_stays_open_with_report_and_bridge(self):
+        h = self.h
+        panel = CameraConnection(h)
+        panel.show()
+        with (
+            patch.object(h.cam, "start"),
+            patch("sony_windows.remote_windows", return_value=[]),
+        ):
+            panel.connect_camera()
+            self.assertTrue(panel.isVisible())
+            h.cam.usb_report = "Windows Sony USB devices: 054C:0CCC ILCE-7RM4 (libusbK)"
+            h.cam.status.emit("Disconnected • Windows sees ILCE-7RM4")
+            self.wait(lambda: panel.copy_usb.isVisible())
+            self.assertIn("054C:0CCC", panel.usb_details.text())
+            self.assertTrue(panel.connect_button.isEnabled())
+            self.assertTrue(panel.use_bridge.isVisible())
+            panel.use_bridge.click()
+            self.assertEqual(panel.route.currentData(), "remote")
+            self.assertTrue(panel.folder_panel.isVisible())
+            self.assertFalse(panel.copy_usb.isVisible())
+            self.assertFalse(h.cam.connected)
+        panel.reject()
+
     def test_simulator_panel_and_reconnect(self):
         h = self.h
         with (
