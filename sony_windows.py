@@ -5,8 +5,11 @@ keyboard commands, no desktop recording and no automatic shutter retries.
 """
 
 import ctypes as ct
+import re
+import sys
 import threading
 import time
+from collections import Counter
 from ctypes import wintypes as wt
 from pathlib import PureWindowsPath
 
@@ -15,79 +18,259 @@ MAX_HOLD_MS = 3000
 _sending = threading.Lock()
 
 
-def is_remote(executable):
-    path = PureWindowsPath(executable.casefold())
-    return (
-        path.name == "remote.exe"
-        and any(part in ("sony", "sony corporation") for part in path.parts)
-        and any(s.replace(" ", "").startswith("imagingedge") for s in path.parts)
+def _imaging_edge_path(path):
+    folders = [part.replace(" ", "") for part in path.parts[:-1]]
+    vendor = any(part in ("sony", "sonycorporation") for part in folders)
+    return (vendor and any(part.startswith("imagingedge") for part in folders)) or any(
+        part in ("sonyimagingedge", "sonyimagingedgedesktop") for part in folders
     )
 
 
-def remote_windows():
-    """Return verified Remote windows with their current process IDs and titles."""
+def is_remote(executable):
+    path = PureWindowsPath(executable.casefold())
+    return path.name == "remote.exe" and _imaging_edge_path(path)
+
+
+def window_kind(
+    title, *, enabled=True, tool=False, owned=False, dialog=False, frame=False
+):
+    """Called only for visible windows of a recognized Sony executable."""
+    if not enabled:
+        return "disabled"
+    if tool:
+        return "tool"
+    caption = title.strip().casefold()
+    if re.search(
+        r"\b(settings?|preferences|options|about|properties|connection list|"
+        r"camera selection|device selection|select (?:a |the )?(?:camera|device)|"
+        r"warning|error|confirmation|please wait)\b",
+        caption,
+    ):
+        return "prompt"
+    # Custom chrome can omit the native caption. Require main-window
+    # style evidence before accepting an untitled or dialog-style window.
+    camera = bool(re.search(r"\b(?:ilce|ilme|dsc)-[a-z0-9]+\b", caption))
+    main = caption in (
+        "",
+        "remote",
+        "imaging edge remote",
+        "imaging edge desktop remote",
+    )
+    if owned and not (frame and camera):
+        return "owned"
+    if dialog and not (frame and (main or camera)):
+        return "dialog"
+    if not caption and not frame:
+        return "untitled helper"
+    return "ready"
+
+
+class RemoteScan:
+    def __init__(self):
+        self.matches = []
+        self.counts = Counter()
+
+    def problem(self, processes):
+        c = self.counts
+        if c["disabled"]:
+            return "Sony Remote is busy. Close settings or the camera picker, then Refresh."
+        if any(c[k] for k in ("dialog", "prompt", "tool", "owned", "untitled helper")):
+            return (
+                "Sony Remote is running. No shooting window identified. Close dialogs, "
+                "maximize the camera view and Refresh. If still missing, copy the Remote report."
+            )
+        if c["hidden"]:
+            return "Sony Remote is hidden. Restore its shooting window and Refresh."
+        if c["other path"]:
+            return "Remote.exe is outside the recognized Sony Imaging Edge folders. Copy the Remote report or use folder only."
+        if processes:
+            return "Windows sees Remote.exe but its window could not be verified. Run both apps normally in the same Windows session and Refresh."
+        if c["other Imaging Edge app"]:
+            return "Imaging Edge is open. Launch Remote, connect the camera and Refresh. Viewer and Edit cannot control it."
+        return "No Sony Remote shooting window found. Open Remote on this desktop and Refresh, or use folder only."
+
+    def report(self, processes):
+        # Deliberately omit captions, executable paths, IDs and the JPEG destination.
+        count = "unknown" if processes is None else processes
+        lines = [
+            f"Remote.exe processes (all paths) = {count}",
+            f"Recognized shooting windows = {len(self.matches)}",
+        ]
+        lines.extend(
+            f"{key} = {value}" for key, value in sorted(self.counts.items()) if value
+        )
+        return "\n".join(lines)
+
+
+def _remote_count():
+    """Count Remote.exe even when opening a process for its path was denied."""
+    if sys.platform != "win32":
+        return None
+
+    class Entry(ct.Structure):
+        _fields_ = [
+            ("size", wt.DWORD),
+            ("usage", wt.DWORD),
+            ("pid", wt.DWORD),
+            ("heap", ct.c_size_t),
+            ("module", wt.DWORD),
+            ("threads", wt.DWORD),
+            ("parent", wt.DWORD),
+            ("priority", wt.LONG),
+            ("flags", wt.DWORD),
+            ("exe", wt.WCHAR * 260),
+        ]
+
+    kernel = ct.WinDLL("kernel32")
+    kernel.CreateToolhelp32Snapshot.restype = wt.HANDLE
+    snapshot = kernel.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
+    if snapshot in (None, wt.HANDLE(-1).value):
+        return None
+    handle = wt.HANDLE(snapshot)
+    try:
+        item = Entry()
+        item.size = ct.sizeof(item)
+        if not kernel.Process32FirstW(handle, ct.byref(item)):
+            return None
+        count = 0
+        while True:
+            count += item.exe.casefold() == "remote.exe"
+            if not kernel.Process32NextW(handle, ct.byref(item)):
+                return count
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def _scan_remote():
     import pywintypes
     import win32api
+    import win32con
     import win32gui
     import win32process
 
     kernel = ct.WinDLL("kernel32", use_last_error=True)
     user = ct.WinDLL("user32")
     user.GetWindow.restype = wt.HWND
-    matches = []
-    other_remote = False
-    blocked = False
+    user.GetMenu.restype = wt.HANDLE
+    scan = RemoteScan()
+    # Cache process lookups only for this enumeration. Every command rechecks
+    # the selected PID and HWND before using the window.
+    paths = {}
+
+    def executable(pid):
+        try:
+            handle = win32api.OpenProcess(0x1000, False, pid)
+        except pywintypes.error:
+            return ""
+        try:
+            length = wt.DWORD(32768)
+            buf = ct.create_unicode_buffer(length.value)
+            if not kernel.QueryFullProcessImageNameW(
+                wt.HANDLE(int(handle)), 0, buf, ct.byref(length)
+            ):
+                return ""
+            path = buf.value
+            if "~" in path and PureWindowsPath(path).name.casefold() == "remote.exe":
+                try:
+                    path = win32api.GetLongPathName(path)
+                except (AttributeError, pywintypes.error):
+                    return buf.value
+            return path
+        finally:
+            handle.Close()
 
     def inspect(hwnd, _):
-        nonlocal other_remote, blocked
         try:
-            if not win32gui.IsWindowVisible(hwnd) or not win32gui.GetWindowText(hwnd):
-                return
             _, pid = win32process.GetWindowThreadProcessId(hwnd)
-            handle = win32api.OpenProcess(0x1000, False, pid)
-            try:
-                length = wt.DWORD(4096)
-                buf = ct.create_unicode_buffer(length.value)
-                if not kernel.QueryFullProcessImageNameW(
-                    wt.HANDLE(int(handle)), 0, buf, ct.byref(length)
-                ):
-                    return
-                if not is_remote(buf.value):
-                    if PureWindowsPath(buf.value).name.casefold() == "remote.exe":
-                        other_remote = True
-                    return
-            finally:
-                handle.Close()
-            if not win32gui.IsWindowEnabled(hwnd):
-                blocked = True
+            if pid not in paths:
+                paths[pid] = executable(pid)
+            path = paths[pid]
+            if not path:
                 return
-            if win32gui.GetClassName(hwnd) == "#32770":
+            if not is_remote(path):
+                other = PureWindowsPath(path.casefold())
+                if other.name == "remote.exe":
+                    scan.counts["other path"] += 1
+                elif _imaging_edge_path(other) and win32gui.IsWindowVisible(hwnd):
+                    scan.counts["other Imaging Edge app"] += 1
                 return
-            # Some Remote builds use a hidden owner for the main window.
-            # Keep the main client, ignoring floating tools and dialogs.
-            owner = user.GetWindow(
-                wt.HWND(hwnd), 4
-            )  # GW_OWNER can legitimately return NULL.
-            if owner and win32gui.IsWindowVisible(owner):
+            if not win32gui.IsWindowVisible(hwnd):
+                scan.counts["hidden"] += 1
                 return
-            matches.append((hwnd, pid, win32gui.GetWindowText(hwnd)))
+            title = win32gui.GetWindowText(hwnd)
+            style = win32gui.GetWindowLong(hwnd, win32con.GWL_STYLE)
+            extended = win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
+            owner = user.GetWindow(wt.HWND(hwnd), win32con.GW_OWNER)
+            owned = bool(owner and win32gui.IsWindowVisible(owner))
+            # Some custom frames only expose the maximized state. The native
+            # menu bar is another signal on a resizable Win32 main window.
+            frame = bool(
+                style & win32con.WS_MAXIMIZE
+                or (
+                    style & win32con.WS_THICKFRAME
+                    and (style & win32con.WS_MAXIMIZEBOX or user.GetMenu(wt.HWND(hwnd)))
+                )
+            )
+            dialog = win32gui.GetClassName(hwnd) == "#32770"
+            if owned and (
+                not win32gui.IsWindowEnabled(owner)
+                or win32process.GetWindowThreadProcessId(owner)[1] != pid
+            ):
+                scan.counts["owned"] += 1
+                return
+            kind = window_kind(
+                title,
+                enabled=bool(win32gui.IsWindowEnabled(hwnd)),
+                tool=bool(extended & (win32con.WS_EX_TOOLWINDOW | 0x08000000)),
+                owned=owned,
+                dialog=dialog,
+                frame=frame,
+            )
+            for flag, present in (
+                ("blank caption", not title.strip()),
+                ("main frame", frame),
+                ("dialog class", dialog),
+                ("visible owner", owned),
+            ):
+                if present:
+                    scan.counts[flag] += 1
+            if kind == "ready":
+                scan.matches.append(
+                    (hwnd, pid, title.strip() or "Sony Remote • untitled")
+                )
+            else:
+                scan.counts[kind] += 1
         except pywintypes.error:
+            # Windows may close any enumerated HWND or decline a path query.
             return
 
-    win32gui.EnumWindows(inspect, None)
-    if not matches:
-        if blocked:
-            raise ValueError(
-                "Sony Remote is busy. Close its settings or camera selection dialog and retry."
-            )
-        if other_remote:
-            raise ValueError(
-                "Remote.exe found outside the recognized Sony Imaging Edge folder. Check the installation path."
-            )
+    try:
+        win32gui.EnumWindows(inspect, None)
+    except pywintypes.error as exc:
+        raise OSError(
+            "Windows could not list camera windows. Refresh or use folder only."
+        ) from exc
+    return scan
+
+
+def remote_report():
+    """Collect a fresh local summary. Never copy system exception text."""
+    try:
+        return _scan_remote().report(_remote_count())
+    except (ImportError, OSError, RuntimeError, AttributeError):
+        return "Windows Remote scan unavailable. Check the Windows installation."
+
+
+def remote_windows():
+    """Return verified Remote windows with their current process IDs and titles."""
+    if sys.platform != "win32":
         raise ValueError(
-            "Sony Remote window not detected. Connect the camera in Remote, restore the window and run both apps normally."
+            "Imaging Edge controls require Windows. Use folder only for JPEGs."
         )
-    return matches
+    scan = _scan_remote()
+    if not scan.matches:
+        raise ValueError(scan.problem(_remote_count()))
+    return scan.matches
 
 
 def remote_window(target=None):

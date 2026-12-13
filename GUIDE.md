@@ -2,7 +2,7 @@
 
 ## Start here
 
-**FocalCircuit 0.6.1 • Beta 5 for Windows x64.** Open **Setup tips** on the main toolbar for the Windows checklist. Click a camera or printer light for its connection settings. **Updates** checks for a new Windows release.
+**FocalCircuit 0.6.1 • Beta 6 for Windows x64.** Open **Setup tips** on the main toolbar for the Windows checklist. Click a camera or printer light for its connection settings. **Updates** checks for a new Windows release.
 
 FocalCircuit is a test build for attended event photography. Press **F1** anywhere to open this guide. Search by keyword, select a topic and press Enter to find the next occurrence. Hover over a control for a short explanation.
 
@@ -71,11 +71,15 @@ Use a private camera network and dedicated test equipment. Automatic FTP is a ca
 
 ## Imaging Edge fallback
 
-Choose this source only when using Sony Remote. It owns the USB connection. Match its window and local destination. The saved folder is remembered locally. Window identifiers last only for the current session. The rest of this section applies to the bridge.
+**Connect the bridge.** Disconnect Direct USB. In Sony Remote, connect the camera and confirm that you see its shooting controls. Choose an empty local folder in [Image Save Settings](https://support.d-imaging.sony.co.jp/app/imagingedge/en/instruction/4_3_panels.php). Set the camera to send full-size JPEGs to the computer. Close settings and leave the shooting window restored. In FocalCircuit choose **Camera → Imaging Edge → Refresh**. Check the correct camera with **Show Remote**. Choose the same folder under **JPEG destination** and click **Connect**. Wait for listening before taking a new shot. The station remembers the folder locally. A window selection lasts only for this connection.
+
+**Remote is open but missing from the list.** Maximize the shooting window on the same Windows desktop and click **Refresh**. Run both programs normally. Click **Copy Remote report** to copy counts of Remote processes, recognized windows and window checks. The report excludes window titles, paths, process IDs, photos and camera serial numbers. Paste it with the displayed message when requesting help. The report stays on the clipboard until you share or replace it. Leave the USB driver in place.
+
+**Continue without window controls.** Click **Use folder only** to switch to **Watch a folder**. The folder you entered stays in place. Check that it matches Remote’s destination, then click **Connect**. Wait for listening, press the camera shutter once and check for a new file and one new Review entry. This route needs no Remote window detection and provides no F8 or Live view. If the JPEG never reaches the folder, check the Sony save and transfer settings first.
 
 **Multiple cameras.** Work with one selected camera at a time. If several Remote windows are open, select one explicitly. Use Show Remote to check the body and save path. Give each body its own folder. The station cannot determine which camera produced a file in a shared directory. If the selected window disappears, choose Camera, wait for all transfers, Disconnect, then Refresh and select the correct window and folder again. Automatic requires a single visible Remote window for controls.
 
-**JPEG intake.** Connect to a dedicated local directory outside the archive. The chooser lists folders only. Only new or changed .JPG and .JPEG files enter the queue. A connection can listen for files even when the camera window cannot be found. Use Import JPEG to recover earlier files after checking for duplicates.
+**JPEG intake.** Connect to a dedicated local directory outside the archive. The chooser lists folders only. Only new or changed .JPG and .JPEG files enter the queue. Use **Watch a folder** if the camera window cannot be found. Use Import JPEG to recover earlier files after checking for duplicates.
 
 **Keep Viewer closed.** In Imaging Edge **Remote**, go to **Tools → Settings → Preview**. Clear **Display preview in Viewer** and **Display preview with the selected program** if checked. Close Viewer, leave Remote running and take a new picture. [Sony's FAQ](https://support.d-imaging.sony.co.jp/app/imagingedge/en/faqs/) covers the Viewer option.
 
@@ -244,4 +248,4 @@ If all queues are unavailable, wait for a healthy printer and retry the unsubmit
 
 ## Updates and rollback
 
-Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit-USB-Beta. Use the named FocalCircuit installer from GitHub Releases and verify the matching checksum. Follow [the installer steps](TESTER.md). Keep the old folder for rollback. Betas 3, 4 and 5 use the same USB beta archive. Run only one station at a time.
+Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit-USB-Beta. Use the named FocalCircuit installer from GitHub Releases and verify the matching checksum. Follow [the installer steps](TESTER.md). Keep the old folder for rollback. Betas 3 through 6 use the same USB beta archive. Run only one station at a time.

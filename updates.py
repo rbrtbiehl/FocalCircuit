@@ -15,7 +15,7 @@ from urllib.parse import urljoin, urlsplit
 
 import requests
 
-VERSION = "0.6.1-beta.5"
+VERSION = "0.6.1-beta.6"
 REPO = "rbrtbiehl/FocalCircuit"
 RELEASES = "https://github.com/" + REPO + "/releases"
 API = "https://api.github.com/repos/" + REPO + "/releases?per_page=100"

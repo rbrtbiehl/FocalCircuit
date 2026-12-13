@@ -68,14 +68,27 @@ class CameraConnection(QDialog):
             QComboBox.AdjustToMinimumContentsLengthWithIcon
         )
         self.refresh_button = button("Refresh", self.refresh)
+        self.show_button = button("Show Remote", self.show_source)
         row(
             box,
             self.sources,
             self.refresh_button,
-            button("Show Remote", self.show_source),
+            self.show_button,
         )
         self.source_info = tip("")
         box.addWidget(self.source_info)
+        self.copy_remote = button("Copy Remote report", self.copy_remote_report)
+        self.copy_remote.setToolTip(
+            "Copy window counts and detection checks. Excludes titles, paths and photos."
+        )
+        self.use_folder = button(
+            "Use folder only",
+            lambda: self.route.setCurrentIndex(self.route.findData("folder")),
+        )
+        self.use_folder.setToolTip(
+            "Keep the JPEG folder and shoot with the camera. No F8 or Live view."
+        )
+        row(box, self.copy_remote, self.use_folder)
         layout.addWidget(self.bridge)
         self.folder_panel = QWidget()
         box = QVBoxLayout(self.folder_panel)
@@ -170,11 +183,15 @@ class CameraConnection(QDialog):
         self.cam.status.connect(self.status)
         host.tether.changed.connect(self.update_state)
         host.tether.notice.connect(self.message.setText)
-        self.select_route()
         self.status(host.camera_status)
+        self.select_route()
 
     def select_route(self):
         mode = self.route.currentData()
+        if not self.cam.running() and not self.cam.connected:
+            self.message.setText(
+                self.host.camera_status if mode == self.cam.mode else ""
+            )
         self.bridge.setVisible(mode == "remote")
         self.wifi.setVisible(mode == "ftps")
         self.password.setEchoMode(QLineEdit.Password)
@@ -184,8 +201,8 @@ class CameraConnection(QDialog):
                 "usb": "Close Imaging Edge and other tether apps. Connect one camera in PC Remote mode. Select Single Shooting and full-size JPEG Fine. Use PC + Camera where available.",
                 "ftps": "Optional transfer only • Use a private camera network. Enter the station and camera addresses before saving the certificate.",
                 "sim": "Practice Live view, settings and F8 without a camera. Sample photos are limited to local proofs.",
-                "folder": "Use the physical shutter. Select the folder where a tether utility or private FTPS receiver puts finished JPEGs. Use unique names and no subfolders.",
-                "remote": "Open Imaging Edge Remote in USB PC Remote mode. Disable both previews in Tools → Settings → Preview. Select the matching Remote window below.",
+                "folder": "Use the camera shutter. Select the same folder as Remote or your transfer app. Save JPEGs with unique names and no subfolders. F8 and Live view are off.",
+                "remote": "Keep Sony Remote open with the camera controls visible. Match its Image Save Settings folder below. Turn off both previews in Tools → Settings → Preview.",
             }[mode]
         )
         if mode == "remote":
@@ -201,6 +218,7 @@ class CameraConnection(QDialog):
             self.route,
             self.sources,
             self.refresh_button,
+            self.use_folder,
             self.browse,
             self.path,
             self.connect_button,
@@ -329,17 +347,33 @@ class CameraConnection(QDialog):
         )
         self.accept()
 
+    def copy_remote_report(self):
+        from updates import VERSION
+
+        QApplication.clipboard().setText(
+            f"FocalCircuit {VERSION} • Imaging Edge\n" + sony.remote_report()
+        )
+        self.copy_remote.setText("Remote report copied")
+
     def refresh(self):
+        self.copy_remote.setText("Copy Remote report")
+        if not self.cam.running() and not self.cam.connected:
+            self.message.clear()
         preferred = self.cam.target or self.sources.currentData()
         self.sources.clear()
         self.sources.addItem("Automatic • one Remote window", None)
         try:
             windows = sony.remote_windows()
-        except Exception as exc:
+            if not windows:
+                raise ValueError(
+                    "No shooting window found. Refresh or use folder only."
+                )
+        except (ImportError, OSError, ValueError, RuntimeError) as exc:
             windows = []
-            self.source_info.setText(
-                str(exc)[:225] + " Folder intake can work independently."
-            )
+            self.source_info.setText(str(exc)[:225])
+            self.sources.setItemText(0, "No Remote window found")
+        self.source_info.setStyleSheet("" if windows else "color:#ffd594")
+        self.show_button.setEnabled(bool(windows))
         for hwnd, pid, title in windows:
             self.sources.addItem(f"{title}  •  {pid} / {hwnd}", (hwnd, pid))
             if preferred == (hwnd, pid):
@@ -355,9 +389,13 @@ class CameraConnection(QDialog):
         if preferred and self.sources.currentData() != preferred:
             self.sources.addItem("Previous Remote window unavailable", preferred)
             self.sources.setCurrentIndex(self.sources.count() - 1)
-            self.source_info.setText(
-                "The selected window closed. Disconnect, then refresh and select the new window."
-            )
+            if windows:
+                self.source_info.setText(
+                    "The selected window closed. Choose the new window and check it with Show Remote."
+                )
+        self.bridge.layout().invalidate()
+        self.layout().invalidate()
+        self.resize(self.width(), max(self.height(), self.sizeHint().height() + 12))
 
     def show_source(self):
         try:
@@ -442,12 +480,19 @@ class CameraConnection(QDialog):
             if not folder.is_dir() or folder.is_relative_to(self.host.root.resolve()):
                 raise ValueError("Choose a folder outside the FocalCircuit archive.")
             target = self.sources.currentData() if mode == "remote" else None
-            if target is not None:
-                sony.remote_window(target)
-            elif mode == "remote" and self.sources.count() > 2:
-                raise ValueError("Select one Remote window for this camera.")
+            if mode == "remote":
+                # Snapshot even Automatic so closing Remote never redirects later
+                # commands to a new process that reused the same window handle.
+                if target is None:
+                    windows = sony.remote_windows()
+                    if len(windows) != 1:
+                        raise ValueError("Select one Remote window for this camera.")
+                    target = windows[0][:2]
+                else:
+                    sony.remote_window(target)
             atomic(self.saved, str(folder).encode("utf8"))
-        except (OSError, ValueError, RuntimeError) as exc:
+        except (OSError, ValueError, RuntimeError, ImportError) as exc:
+            self.message.setStyleSheet("color:#ffd594")
             self.message.setText(str(exc)[:220])
             return
         if self.host.remote_view:

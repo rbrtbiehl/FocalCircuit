@@ -1,6 +1,6 @@
 # Before you run FocalCircuit on Windows
 
-For the FocalCircuit 0.6.1 Beta 5 Windows x64 trial. Start in Test. Close competing tether apps before Direct USB. Review TESTER.md for connection, fallback and rollback instructions.
+For the FocalCircuit 0.6.1 Beta 6 Windows x64 trial. Start in Test. Close competing tether apps before Direct USB. Review TESTER.md for connection, fallback and rollback instructions.
 
 ## 1. Check the laptop without installing anything
 
@@ -51,7 +51,7 @@ Look for these results. A warning means the check needs attention or a manual ch
 ## 2. Check the physical shutter and drivers
 
 1. For Direct USB, close competing tether programs and use one camera in USB PC Remote mode. After setup, follow TESTER.md to check a physical shutter transfer, live view and F8.
-2. For the optional Imaging Edge fallback only, connect by USB in PC Remote mode and select the camera. Set a new, empty local destination outside `Pictures\FocalCircuit`. Enable JPEG transfer to the computer. Use the camera's shutter for three different test shots. Confirm three complete, distinct JPEGs arrive and can be opened. Repeat after reconnecting. If this fails, resolve Sony transfer before testing the app. Prefer a Windows 11 station if the current Sony software cannot run on the laptop.
+2. For the optional Imaging Edge fallback only, connect by USB in PC Remote mode and select the camera. Set a new, empty local destination outside `Pictures\FocalCircuit-USB-Beta`. Enable JPEG transfer to the computer. Use the camera's shutter for three different test shots. Confirm three complete, distinct JPEGs arrive and can be opened. Repeat after reconnecting. If this fails, resolve Sony transfer before testing the app. Prefer a Windows 11 station if the current Sony software cannot run on the laptop.
 3. Inspect each Canon queue's printing preferences. For a 4×6 trial, look for **4×6**, **Photo Paper Plus Glossy II**, **Standard**, color, one copy, simplex and borderless. Check 5×7 separately. Keep all printers on the same size for each shoot. Driver options alone cannot prove edge coverage.
 
 For an Imaging Edge preview trial, check that a moving picture appears in **Remote**. Press **Ctrl+L** only if it is hidden. Keep Remote restored. [Windows window capture](https://learn.microsoft.com/en-us/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createforwindow) requires Windows 10 build 18362 or later. The **Windows thumbnail** option uses a separate method.
@@ -62,7 +62,7 @@ Use Windows x64 with internet access for setup. The installer checks for standar
 
 If media components are missing on Windows N or KN, add Microsoft's [Media Feature Pack](https://support.microsoft.com/en-us/windows/experience/platform-variants/media-feature-pack-for-windows-n) and restart Windows. If the station test reports a missing Visual C++ runtime, use the [Microsoft x64 installer](https://aka.ms/vc14/vc_redist.x64.exe) to install or repair it. Use **Retry** after resolving download or model failures. Check setup.log for the last step.
 
-Use the supplied SHA256SUMS and matching ZIP. Run `Get-FileHash .\FocalCircuit-Windows-x64-Setup-0.6.1-beta.5.zip` in PowerShell from the download folder. Proceed only if the SHA-256 matches. Extract the manual ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run **Setup.cmd**. If a prerequisite is missing, press **D** to open its download or help page, complete the installation, then press **R** to check again. After the self-test passes, open **FocalCircuit.cmd**.
+Use the supplied SHA256SUMS and matching ZIP. Run `Get-FileHash .\FocalCircuit-Windows-x64-Setup-0.6.1-beta.6.zip` in PowerShell from the download folder. Proceed only if the SHA-256 matches. Extract the manual ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run **Setup.cmd**. If a prerequisite is missing, press **D** to open its download or help page, complete the installation, then press **R** to check again. After the self-test passes, open **FocalCircuit.cmd**.
 
 To repeat the offline self-test, run `.\.venv\Scripts\python.exe app.py --self-test` from the extracted folder in PowerShell. Expect exit code zero.
 

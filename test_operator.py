@@ -116,6 +116,72 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(panel.return_value.exec.call_count, 2)
             panel.assert_called_with(h)
 
+    def test_bridge_unavailable_copy_report_and_keep_folder_for_new_shots(self):
+        h = self.h
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch("sony_windows.remote_windows", side_effect=ValueError("Remote busy")),
+            patch("sony_windows.remote_report", return_value="Remote.exe count 1"),
+            patch("app.send_shortcut") as send,
+            patch("portrait.check", return_value=(1, [])),
+        ):
+            folder = Path(temp)
+            (folder / "earlier.jpg").write_bytes(jpeg())
+            panel = CameraConnection(h)
+            panel.show()
+            self.app.processEvents()
+            self.assertIn("busy", panel.source_info.text())
+            self.assertFalse(panel.show_button.isEnabled())
+            panel.copy_remote.click()
+            self.assertIn("Remote.exe count 1", self.app.clipboard().text())
+            panel.path.setText(temp)
+            panel.connect_camera()
+            self.assertFalse(h.cam.running())
+            self.assertIn("busy", panel.message.text())
+            panel.use_folder.click()
+            self.assertEqual(panel.route.currentData(), "folder")
+            self.assertEqual(panel.path.text(), temp)
+            panel.connect_camera()
+            try:
+                self.wait(lambda: h.cam.connected and not h.trigger.isEnabled())
+                h.release()
+                send.assert_not_called()
+                self.assertIsNone(h.cam.target)
+                (folder / "new.jpg").write_bytes(jpeg(color="blue"))
+                self.wait(lambda: h.raw is not None)
+                self.assertEqual(len(h.station.rows()), 1)
+                original = h.root / h.current["id"] / "original.jpg"
+                self.assertEqual(original.read_bytes(), jpeg(color="blue"))
+            finally:
+                h.cam.disconnect()
+                if h.cam.thread:
+                    h.cam.thread.join(3)
+
+    def test_bridge_auto_pins_one_current_process_and_blocks_lost_selection(self):
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch(
+                "sony_windows.remote_windows", return_value=[(12, 33, "Remote")]
+            ) as find,
+            patch.object(self.h.cam, "start") as start,
+        ):
+            panel = CameraConnection(self.h)
+            panel.path.setText(temp)
+            self.assertTrue(panel.show_button.isEnabled())
+            find.side_effect = ValueError("Remote unavailable")
+            panel.refresh()
+            self.assertIn("unavailable", panel.source_info.text())
+            find.side_effect = None
+            find.return_value = [(12, 77, "Remote")]
+            panel.refresh()
+            self.assertEqual(panel.sources.currentData(), (12, 33))
+            panel.connect_camera()
+            start.assert_not_called()
+            panel.sources.setCurrentIndex(0)
+            panel.connect_camera()
+            start.assert_called_once()
+            self.assertEqual(self.h.cam.target, (12, 77))
+
     def test_camera_route_disconnect_switch_and_restore_last_folder(self):
         h = self.h
         with (
@@ -235,7 +301,7 @@ class DesktopTests(unittest.TestCase):
 
     def test_windows_live_button_opens_preview_with_or_without_a_folder(self):
         h = self.h
-        self.assertIn("0.6.1 • Beta 5", h.windowTitle())
+        self.assertIn("0.6.1 • Beta 6", h.windowTitle())
         with (
             patch("remote_preview.WindowFrames") as frames,
             patch("remote_preview.Mirror") as mirror,
@@ -514,6 +580,39 @@ class WindowsPreviewTests(unittest.TestCase):
             self.gui.EnableWindow(self.source, False)
             with self.assertRaisesRegex(ValueError, "busy"):
                 sony.remote_window()
+
+    def test_native_blank_caption_and_dialog_style_discovery(self):
+        # Exercise EnumWindows traversal, path lookup, style checks and the
+        # process snapshot. Only the test window reaches the inspector.
+        enum_windows = self.gui.EnumWindows
+
+        def synthetic_only(visit, arg):
+            def include(hwnd, data):
+                if hwnd == self.source:
+                    visit(hwnd, data)
+                return True
+
+            return enum_windows(include, arg)
+
+        self.gui.SetWindowText(self.source, "")
+        with (
+            patch.object(self.gui, "EnumWindows", side_effect=synthetic_only),
+            patch.object(
+                sony,
+                "is_remote",
+                side_effect=lambda path: Path(path).samefile(sys.executable),
+            ),
+        ):
+            self.assertIsInstance(sony._remote_count(), int)
+            self.assertEqual(sony.remote_window(), self.source)
+            self.assertIn("blank caption = 1", sony.remote_report())
+            with patch.object(self.gui, "GetClassName", return_value="#32770"):
+                self.gui.SetWindowText(self.source, "Remote - ILCE-7RM4A")
+                self.assertEqual(sony.remote_window(), self.source)
+                self.gui.SetWindowText(self.source, "Settings")
+                self.assertIn("prompt = 1", sony.remote_report())
+                with self.assertRaises(ValueError):
+                    sony.remote_window()
 
     def test_native_print_queue_enumeration(self):
         self.assertIsInstance(printers.connections(), dict)
