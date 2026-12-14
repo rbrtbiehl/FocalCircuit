@@ -45,6 +45,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: matrix.python == '3.14'
         with:
+          retention-days: 1
           name: Windows-setup
           if-no-files-found: error
           path: |

@@ -49,6 +49,7 @@ jobs:
           "$((Get-FileHash FocalCircuit-Setup-0.6.1-beta.6-x64.exe).Hash.ToLower())  FocalCircuit-Setup-0.6.1-beta.6-x64.exe" | Set-Content FocalCircuit-Setup-0.6.1-beta.6-x64.exe.sha256 -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: Setup-exe
           if-no-files-found: error
           path: |
