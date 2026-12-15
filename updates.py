@@ -15,7 +15,7 @@ from urllib.parse import urljoin, urlsplit
 
 import requests
 
-VERSION = "0.6.1-beta.6"
+VERSION = "0.6.1-beta.6.1"
 REPO = "rbrtbiehl/FocalCircuit"
 RELEASES = "https://github.com/" + REPO + "/releases"
 API = "https://api.github.com/repos/" + REPO + "/releases?per_page=100"
@@ -25,12 +25,19 @@ MAX_EXPANDED = 3 * 1024**3
 
 def version_key(version):
     match = re.fullmatch(
-        r"(\d{1,5})\.(\d{1,5})\.(\d{1,5})(?:-beta\.(\d{1,5}))?", version
+        r"(\d{1,5})\.(\d{1,5})\.(\d{1,5})(?:-beta\.(\d{1,5})(?:\.(\d{1,5}))?)?", version
     )
     if not match:
         return None
-    major, minor, patch, beta = match.groups()
-    return int(major), int(minor), int(patch), beta is None, int(beta or 0)
+    major, minor, patch, beta, revision = match.groups()
+    return (
+        int(major),
+        int(minor),
+        int(patch),
+        beta is None,
+        int(beta or 0),
+        int(revision or 0),
+    )
 
 
 def display(version):

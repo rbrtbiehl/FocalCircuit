@@ -202,3 +202,47 @@ class WindowsDetection(unittest.TestCase):
         self.assertNotIn("192.0.2.3", str(events))
         devices.open_device.assert_called_once_with(body)
         devices.close.assert_called_once()
+
+
+class ConnectionDiagnostics(unittest.TestCase):
+    def setUp(self):
+        self.api = Mock()
+        self.devices = self.api.AwDeviceList.return_value
+        self.devices.__iter__ = lambda _: iter(
+            [camera(0, "Sony Remote Control Camera", 0)]
+        )
+        self.control = Mock()
+        device = Mock()
+        device.open_control.return_value = self.control
+        self.devices.open_device.return_value = device, True
+        self.enterContext(patch.dict(sys.modules, awire=self.api))
+        self.enterContext(patch("usb_windows.preload", return_value=(None, "test")))
+        self.enterContext(
+            patch("usb_windows.present_sony", return_value=[(0xCCC, "WPD")])
+        )
+        self.reports = []
+        self.backend = usb_driver.SonyUSB(self.reports.append)
+        self.addCleanup(self.backend.close)
+
+    def test_generic_camera_is_visible_in_scan_even_if_handshake_fails(self):
+        self.control.connect.return_value = False
+        with self.assertRaisesRegex(RuntimeError, "negotiation"):
+            self.backend.open()
+        self.assertNotIn("no matching camera", self.reports[-1])
+        self.assertIn("PC Remote negotiation failed", self.reports[-1])
+        self.control.connect.assert_called_once()
+
+    def test_failed_scan_still_reports_windows_inventory(self):
+        self.devices.refresh.return_value = False
+        with self.assertRaises(RuntimeError):
+            self.backend.open()
+        self.assertTrue(self.reports)
+        self.assertIn("ILCE-7RM4", self.reports[-1])
+        self.assertIn("scan failed", self.reports[-1])
+        self.devices.open_device.assert_not_called()
+
+    def test_property_failure_distinct_from_discovery(self):
+        self.control.refresh_properties.return_value = False
+        with self.assertRaisesRegex(RuntimeError, "settings"):
+            self.backend.open()
+        self.assertIn("settings", self.reports[-1])

@@ -1323,7 +1323,7 @@ class Window(QMainWindow):
             self.camera_message(text)
         elif text.startswith("Connected"):
             self.camera_message(text + " • Ready for one shot.")
-        if text.startswith("USB folder"):
+        if text.startswith("Listening for new JPEGs"):
             self.camera_message("Listening for new JPEGs • " + str(self.cam.folder))
         if text.startswith("Disconnected"):
             self.tether.disconnected()

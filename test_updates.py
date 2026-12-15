@@ -46,6 +46,18 @@ def reply(data, redirect=False):
 
 
 class UpdateTests(unittest.TestCase):
+    def test_beta_patch_is_between_whole_betas(self):
+        patch_version = "0.6.1-beta.6.1"
+        release = entry(patch_version)
+        release["assets"][0]["name"] = (
+            f"FocalCircuit-Windows-x64-Setup-{patch_version}.zip"
+        )
+        self.assertEqual(
+            updates.select_release([release], "0.6.1-beta.6"), patch_version
+        )
+        self.assertIsNone(updates.select_release([release], "0.6.1-beta.7"))
+        self.assertIsNone(updates.version_key("0.6.1.1"))
+
     def test_order_newer_betas_and_stable(self):
         old = entry("0.1.0-alpha.6")
         self.assertIsNone(

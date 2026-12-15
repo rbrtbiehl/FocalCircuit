@@ -2,7 +2,7 @@
 
 ## Start here
 
-**FocalCircuit 0.6.1 • Beta 6 for Windows x64.** Open **Setup tips** on the main toolbar for the Windows checklist. Click a camera or printer light for its connection settings. **Updates** checks for a new Windows release.
+**FocalCircuit 0.6.1 • Beta 6.1 for Windows x64.** Open **Setup tips** on the main toolbar for the Windows checklist. Click a camera or printer light for its connection settings. **Updates** checks for a new Windows release.
 
 FocalCircuit is a test build for attended event photography. Press **F1** anywhere to open this guide. Search by keyword, select a topic and press Enter to find the next occurrence. Hover over a control for a short explanation.
 
@@ -248,4 +248,4 @@ If all queues are unavailable, wait for a healthy printer and retry the unsubmit
 
 ## Updates and rollback
 
-Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit-USB-Beta. Use the named FocalCircuit installer from GitHub Releases and verify the matching checksum. Follow [the installer steps](TESTER.md). Keep the old folder for rollback. Betas 3 through 6 use the same USB beta archive. Run only one station at a time.
+Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit-USB-Beta. Use the named FocalCircuit installer from GitHub Releases and verify the matching checksum. Follow [the installer steps](TESTER.md). Keep the old folder for rollback. Betas 3 through 6.1 use the same USB beta archive. Run only one station at a time.

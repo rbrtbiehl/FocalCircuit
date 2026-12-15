@@ -37,6 +37,10 @@ def reported_model(device):
     return match.group() if match else ""
 
 
+def generic_remote(device):
+    return (device.product or "").strip().casefold() == "sony remote control camera"
+
+
 def select_device(devices, windows=None):
     """Require a single supported USB body, corroborating incomplete WIA IDs."""
     attached = [USB_MODELS[pid] for pid, _ in windows or () if pid in USB_MODELS]
@@ -56,9 +60,7 @@ def select_device(devices, windows=None):
         elif (not device.usb_pid or model) and len(attached) == 1:
             # WIA can return a camera name without a parseable USB path.
             # Never infer a body from the Windows inventory alone.
-            generic = (
-                device.product or ""
-            ).strip().casefold() == "sony remote control camera"
+            generic = generic_remote(device)
             if (name == attached[0] or generic) and (not model or model == attached[0]):
                 candidates.append((device, attached[0]))
             elif name and name in USB_MODELS.values():
@@ -130,7 +132,7 @@ class SonyUSB:
             if marker in message:
                 self.issues.add(reason)
 
-    def _summary(self, windows, devices, source, attempt):
+    def _summary(self, windows, devices, source, attempt, stage=""):
         if not self.report:
             return
         pnp = (
@@ -145,14 +147,19 @@ class SonyUSB:
         for item in devices:
             model = reported_model(item)
             if item.ip_address or not (
-                item.usb_vid == 0x054C or model in USB_MODELS.values()
+                item.usb_vid == 0x054C
+                or model in USB_MODELS.values()
+                or (not item.usb_vid and generic_remote(item))
             ):
                 continue
             label = model if model in USB_MODELS.values() else "unidentified"
+            if generic_remote(item):
+                label = "Sony Remote Control Camera"
             seen.append(f"{item.usb_vid:04X}:{item.usb_pid:04X} {label}")
         self.report(
             "\n".join(
                 (
+                    f"Connection stage: {stage or 'USB discovery'}",
                     f"Windows Sony USB devices: {pnp or 'none'}",
                     f"Direct USB scan {attempt}: {', '.join(seen) or 'no matching camera'}",
                     f"Available interfaces: {', '.join(sorted(self.backends)) or 'none reported'}",
@@ -180,7 +187,11 @@ class SonyUSB:
         # Windows can take a moment to expose a PTP interface after Remote
         # closes. Retry enumeration only, never a session, transfer or shutter.
         for attempt in range(1, 5):
-            check(self.devices.refresh())
+            if not self.devices.refresh():
+                self._summary(
+                    usb_windows.present_sony(), [], source, attempt, "USB scan failed"
+                )
+                raise RuntimeError("Direct USB scan failed. Copy the USB report.")
             snapshot = list(self.devices)
             windows = usb_windows.present_sony()
             self._summary(windows, snapshot, source, attempt)
@@ -194,19 +205,32 @@ class SonyUSB:
         awire.log_set_level(awire.AwLogLevel.WARNING)
         device, result = self.devices.open_device(info)
         if not result or device is None:
-            self._summary(windows, snapshot, source, attempt)
+            self._summary(windows, snapshot, source, attempt, "Device open failed")
             raise RuntimeError(
                 f"Detected {model} but Windows could not open it ({result!r}). Close tether apps and reconnect the USB cable."
             )
         self.model = model
+        self._summary(windows, snapshot, source, attempt, "Opening PC Remote session")
         self.control = device.open_control()
         result = self.control.connect()
         if not result:
+            self._summary(
+                windows, snapshot, source, attempt, "PC Remote negotiation failed"
+            )
             raise RuntimeError(
                 f"Opened {model} but PC Remote negotiation failed ({result!r}). Reconnect in USB PC Remote mode."
             )
+        self._summary(windows, snapshot, source, attempt, "Reading camera settings")
         self.control.wait_for_writable()
-        check(self.control.refresh_properties())
+        result = self.control.refresh_properties()
+        if not result:
+            self._summary(
+                windows, snapshot, source, attempt, "Camera settings read failed"
+            )
+            raise RuntimeError(
+                f"Connected to {model} but could not read settings ({result!r})."
+            )
+        self._summary(windows, snapshot, source, attempt, "Camera settings read")
         return model + "   /   " + self.control.get_protocol_version().name
 
     def close(self):

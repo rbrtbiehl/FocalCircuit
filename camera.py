@@ -177,7 +177,7 @@ class Camera(QObject):
                 except FileNotFoundError:
                     pass
         self.connected = True
-        self.status.emit("USB folder • " + folder.name)
+        self.status.emit("Listening for new JPEGs • " + folder.name)
         while not self.stop.is_set():
             # Directory events can coalesce or be absent. Always rescan, even on idle.
             self.wake.wait(0.08 if stable else 0.5)

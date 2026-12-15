@@ -320,6 +320,7 @@ class OperatorTests(unittest.TestCase):
             panel.path.setText(str(folder))
             panel.connect_camera()
             self.wait(lambda: h.cam.connected and not h.trigger.isEnabled())
+            self.wait(lambda: "Listening for new JPEGs" in h.camera_status)
             h.release()
             h.show_remote()
             self.assertIsNone(h.remote_view)

@@ -301,7 +301,7 @@ class DesktopTests(unittest.TestCase):
 
     def test_windows_live_button_opens_preview_with_or_without_a_folder(self):
         h = self.h
-        self.assertIn("0.6.1 • Beta 6", h.windowTitle())
+        self.assertIn("0.6.1 • Beta 6.1", h.windowTitle())
         with (
             patch("remote_preview.WindowFrames") as frames,
             patch("remote_preview.Mirror") as mirror,

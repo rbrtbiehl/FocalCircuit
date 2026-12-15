@@ -1,6 +1,6 @@
 # Before you run FocalCircuit on Windows
 
-For the FocalCircuit 0.6.1 Beta 6 Windows x64 trial. Start in Test. Close competing tether apps before Direct USB. Review TESTER.md for connection, fallback and rollback instructions.
+For the FocalCircuit 0.6.1 Beta 6.1 Windows x64 trial. Start in Test. Close competing tether apps before Direct USB. Review TESTER.md for connection, fallback and rollback instructions.
 
 ## 1. Check the laptop without installing anything
 
@@ -62,7 +62,7 @@ Use Windows x64 with internet access for setup. The installer checks for standar
 
 If media components are missing on Windows N or KN, add Microsoft's [Media Feature Pack](https://support.microsoft.com/en-us/windows/experience/platform-variants/media-feature-pack-for-windows-n) and restart Windows. If the station test reports a missing Visual C++ runtime, use the [Microsoft x64 installer](https://aka.ms/vc14/vc_redist.x64.exe) to install or repair it. Use **Retry** after resolving download or model failures. Check setup.log for the last step.
 
-Use the supplied SHA256SUMS and matching ZIP. Run `Get-FileHash .\FocalCircuit-Windows-x64-Setup-0.6.1-beta.6.zip` in PowerShell from the download folder. Proceed only if the SHA-256 matches. Extract the manual ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run **Setup.cmd**. If a prerequisite is missing, press **D** to open its download or help page, complete the installation, then press **R** to check again. After the self-test passes, open **FocalCircuit.cmd**.
+Use the supplied SHA256SUMS and matching ZIP. Run `Get-FileHash .\FocalCircuit-Windows-x64-Setup-0.6.1-beta.6.1.zip` in PowerShell from the download folder. Proceed only if the SHA-256 matches. Extract the manual ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run **Setup.cmd**. If a prerequisite is missing, press **D** to open its download or help page, complete the installation, then press **R** to check again. After the self-test passes, open **FocalCircuit.cmd**.
 
 To repeat the offline self-test, run `.\.venv\Scripts\python.exe app.py --self-test` from the extracted folder in PowerShell. Expect exit code zero.
 
