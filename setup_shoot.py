@@ -162,7 +162,7 @@ class Setup(QDialog):
         p.addWidget(self.start)
         p = page(
             "Connect and test the shutter",
-            "Click Camera and choose Direct USB, a folder or Imaging Edge. Use USB PC Remote mode, JPEG Fine and Single Shooting. When listening, press the camera shutter once. This step is already armed.",
+            "Open Camera. For Direct USB, scan, select your camera and click Connect. For folder or Imaging Edge, match the JPEG folder. When ready or listening, press the camera shutter once. This step is already armed.",
         )
         self.cam = label(h.camera_status)
         self.cam.setWordWrap(True)

@@ -17,6 +17,7 @@ class Camera(QObject):
     status = Signal(str)
     warning = Signal(str)
     usb = Signal(str, object)
+    progress = Signal(str, str)
 
     def __init__(self):
         super().__init__()
@@ -49,9 +50,10 @@ class Camera(QObject):
             self.watchdog.deleteLater()
             self.watchdog = None
 
-    def start(self, folder, mode="folder"):
+    def start(self, folder, mode="folder", *, selection=None):
         if self.running():
             return
+        self.selection = selection
         self.mode = mode
         if mode == "usb":
             self.usb_report = ""
@@ -112,7 +114,14 @@ class Camera(QObject):
         cancel = context.Event()
         process = context.Process(
             target=session,
-            args=(child, cancel, str(folder), self.session, self.mode == "sim"),
+            args=(
+                child,
+                cancel,
+                str(folder),
+                self.session,
+                self.mode == "sim",
+                self.selection,
+            ),
             daemon=True,
         )
         process.start()
@@ -133,6 +142,10 @@ class Camera(QObject):
                         deadline = time.monotonic() + 25
                     if event[0] == "usb-report":
                         self.usb_report = event[1]
+                        self.progress.emit(
+                            self.session,
+                            event[1].splitlines()[0].removeprefix("Connection stage: "),
+                        )
                         continue
                     if event[0] == "error":
                         raise RuntimeError(event[1])

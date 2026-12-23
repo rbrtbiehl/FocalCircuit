@@ -1,5 +1,6 @@
 """AlphaWire adapter. Only the camera subprocess opens a device."""
 
+import hashlib
 import io
 import re
 import time
@@ -95,6 +96,72 @@ def select_device(devices, windows=None):
     )
 
 
+def _inventory(devices, windows):
+    """Rebuild selection keys from the current snapshot, never a list index."""
+    attached = [USB_MODELS[p] for p, _ in windows or () if p in USB_MODELS]
+    candidates = []
+    rows = []
+    for device in devices:
+        if device.ip_address or device.usb_vid not in (0, 0x054C):
+            continue
+        pid = device.usb_pid
+        if device.usb_vid != 0x054C and not (
+            generic_remote(device) or reported_model(device) in USB_MODELS.values()
+        ):
+            continue
+        # Full USB identities can be checked individually. Incomplete WIA
+        # entries still require a single corroborating Windows device.
+        known = USB_MODELS.get(pid) if device.usb_vid == 0x054C else None
+        if known and attached and known not in attached:
+            rows.append((known + " • Windows ID mismatch", None, None))
+            continue
+        try:
+            _, model = select_device([device], None if known else windows)
+        except RuntimeError:
+            rows.append((f"Sony USB {pid:04X} • Unverified ID or mode", None, None))
+            continue
+        serial = (getattr(device, "serial", "") or "").strip()
+        token = hashlib.sha256(serial.encode()).hexdigest() if serial else ""
+        candidates.append(((model, token), device))
+    for key, device in candidates:
+        model, token = key
+        same = [k for k, _ in candidates if k[0] == model]
+        if same.count(key) > 1 or (
+            max(len(same), attached.count(model)) > 1
+            and (any(not k[1] for k in same) or attached.count(model) > len(same))
+        ):
+            rows.append((model + " • Ambiguous ID, attach one body", None, None))
+            continue
+        label = (
+            model
+            + "   •   USB"
+            + ("   •   " + token[:8].upper() if token else "   •   Model only")
+        )
+        rows.append((label, key, device))
+    for pid, service in windows or ():
+        model = USB_MODELS.get(pid)
+        if model and not any(k[0] == model for k, _ in candidates):
+            rows.append((f"{model} • Windows only ({service})", None, None))
+        elif not model and not any(
+            d.usb_pid == pid and not d.ip_address for d in devices
+        ):
+            rows.append((f"Sony USB {pid:04X} • Unsupported or wrong mode", None, None))
+    return rows
+
+
+def camera_rows(devices, windows):
+    return [(label, key) for label, key, _ in _inventory(devices, windows)]
+
+
+def resolve_camera(devices, windows, selection):
+    for _, key, device in _inventory(devices, windows):
+        if key is not None and key == selection:
+            return device, key[0]
+    raise RuntimeError(
+        "Selected camera missing, changed or ambiguous. Scan for cameras again."
+    )
+
+
 EDITABLE = {"ISO", "F_NUMBER", "SHUTTER_SPEED", "WHITE_BALANCE", "FOCUS_MODE"}
 
 
@@ -108,7 +175,8 @@ def check(result):
 
 
 class SonyUSB:
-    def __init__(self, report=None):
+    def __init__(self, report=None, selection=None):
+        self.selection = selection
         self.devices = None
         self.report = report
         self.usb_library = None
@@ -169,7 +237,10 @@ class SonyUSB:
             )
         )
 
-    def open(self):
+    def scan(self):
+        return self.open(scan_only=True)
+
+    def open(self, *, scan_only=False):
         try:
             import awire
         except ImportError as exc:
@@ -182,19 +253,33 @@ class SonyUSB:
         awire.log_set_level(awire.AwLogLevel.INFO)
         self.devices = awire.AwDeviceList()
         if not self.devices.open():
-            self._summary(usb_windows.present_sony(), [], source, 0)
+            windows = usb_windows.present_sony()
+            self._summary(windows, [], source, 0, "No USB interface")
+            if scan_only and windows:
+                return camera_rows([], windows)
             raise RuntimeError("No camera interface available. Copy the USB report.")
         # Windows can take a moment to expose a PTP interface after Remote
         # closes. Retry enumeration only, never a session, transfer or shutter.
         for attempt in range(1, 5):
             if not self.devices.refresh():
-                self._summary(
-                    usb_windows.present_sony(), [], source, attempt, "USB scan failed"
-                )
+                windows = usb_windows.present_sony()
+                self._summary(windows, [], source, attempt, "USB scan failed")
+                if scan_only and windows:
+                    return camera_rows([], windows)
                 raise RuntimeError("Direct USB scan failed. Copy the USB report.")
             snapshot = list(self.devices)
             windows = usb_windows.present_sony()
             self._summary(windows, snapshot, source, attempt)
+            if scan_only:
+                rows = camera_rows(snapshot, windows)
+                if any(key for _, key in rows) or attempt == 4:
+                    return rows
+                time.sleep(0.65)
+                continue
+            if self.selection is not None:
+                info, model = resolve_camera(snapshot, windows, self.selection)
+                self._summary(windows, snapshot, source, attempt, "Opening " + model)
+                break
             try:
                 info, model = select_device(snapshot, windows)
                 break

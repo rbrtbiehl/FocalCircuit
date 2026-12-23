@@ -246,3 +246,72 @@ class ConnectionDiagnostics(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "settings"):
             self.backend.open()
         self.assertIn("settings", self.reports[-1])
+
+
+class ScanSelection(unittest.TestCase):
+    def setUp(self):
+        self.a = camera()
+        self.b = camera(0xD9F, "ILCE-7RM4A")
+        self.b.serial = "PRIVATE-B"
+        self.inventory = [(0xCCC, "WPD"), (0xD9F, "WPD")]
+
+    def test_reordered_devices_and_replacement(self):
+        rows = usb_driver.camera_rows([self.a, self.b], self.inventory)
+        self.assertEqual(len(rows), 2)
+        self.assertNotIn("PRIVATE", str(rows))
+        key = rows[1][1]
+        self.assertEqual(
+            usb_driver.resolve_camera([self.b, self.a], self.inventory, key)[0], self.b
+        )
+        self.b.serial = "changed"
+        with self.assertRaises(RuntimeError):
+            usb_driver.resolve_camera([self.a, self.b], self.inventory, key)
+
+    def test_windows_only_and_ambiguous_devices_blocked(self):
+        rows = usb_driver.camera_rows([], self.inventory)
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(key is None for _, key in rows))
+        self.assertIn("ILCE-7RM4", rows[0][0])
+        rows = usb_driver.camera_rows([self.a, self.a], [(0xCCC, "WPD")] * 2)
+        self.assertTrue(rows and all(key is None for _, key in rows))
+        self.assertIsNone(
+            usb_driver.camera_rows([camera(name="ILCE-7M3")], self.inventory)[0][1]
+        )
+
+    def test_scan_never_opens_camera(self):
+        api = Mock()
+        listing = api.AwDeviceList.return_value
+        listing.__iter__ = lambda _: iter([self.a, self.b])
+        with (
+            patch.dict(sys.modules, awire=api),
+            patch("usb_windows.preload", return_value=(None, "test")),
+            patch("usb_windows.present_sony", return_value=self.inventory),
+        ):
+            driver = usb_driver.SonyUSB()
+            rows = driver.scan()
+            listing.open_device.assert_not_called()
+            driver.close()
+            listing.open_device.return_value = Mock(), True
+            listing.open_device.return_value[
+                0
+            ].open_control.return_value.get_protocol_version.return_value.name = "V2"
+            driver = usb_driver.SonyUSB(selection=rows[1][1])
+            driver.open()
+            listing.open_device.assert_called_once_with(self.b)
+            driver.close()
+
+    def test_failed_transport_scan_keeps_windows_rows_unselectable(self):
+        api = Mock()
+        api.AwDeviceList.return_value.refresh.return_value = False
+        with (
+            patch.dict(sys.modules, awire=api),
+            patch("usb_windows.preload", return_value=(None, "test")),
+            patch("usb_windows.present_sony", return_value=self.inventory),
+        ):
+            driver = usb_driver.SonyUSB()
+            try:
+                rows = driver.scan()
+            finally:
+                driver.close()
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(key is None for _, key in rows))

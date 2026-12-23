@@ -55,11 +55,30 @@ def store_file(folder, key, data):
     return size
 
 
-def session(link, stop, folder, session_id, simulator):
+def scan_usb(link):
+    """Enumerate in a disposable process. Never send native handles to Qt."""
+    reports = []
+    backend = SonyUSB(reports.append)
+    rows, error = [], ""
+    try:
+        rows = backend.scan()
+    except Exception as exc:
+        error = (
+            str(exc)[:200]
+            if isinstance(exc, RuntimeError)
+            else "USB scan failed. Check setup."
+        )
+    finally:
+        backend.close()
+    link.send((rows, reports[-1] if reports else "", error))
+    link.close()
+
+
+def session(link, stop, folder, session_id, simulator, selection=None):
     backend = (
         Simulator()
         if simulator
-        else SonyUSB(lambda text: link.send(("usb-report", text)))
+        else SonyUSB(lambda text: link.send(("usb-report", text)), selection=selection)
     )
     try:
         run_camera(link, stop, Path(folder), session_id, backend)

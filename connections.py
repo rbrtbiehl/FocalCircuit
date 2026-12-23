@@ -1,5 +1,7 @@
 """Windows camera routing and printer queue selection for the station and wizard."""
 
+import multiprocessing
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QItemSelectionModel, Qt, QTimer
@@ -13,6 +15,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QListWidgetItem,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -59,6 +62,28 @@ class CameraConnection(QDialog):
         row(layout, label("Camera", "heading"), self.route)
         self.hint = tip("")
         layout.addWidget(self.hint)
+        self.scan_process = None
+        self.poll_timer = QTimer(self)
+        self.poll_timer.timeout.connect(self.poll_scan)
+        self.auto_scan = QTimer(self)
+        self.auto_scan.setSingleShot(True)
+        self.auto_scan.timeout.connect(self.scan)
+        self.finished.connect(self.stop_scan)
+        self.usb_picker = QWidget()
+        picker = QVBoxLayout(self.usb_picker)
+        picker.setContentsMargins(0, 0, 0, 0)
+        self.scan_button = button("Scan for cameras", self.scan)
+        row(picker, label("USB cameras", "heading"), self.scan_button)
+        self.bodies = QListWidget()
+        self.bodies.setAccessibleName("USB cameras")
+        self.bodies.setFixedHeight(96)
+        self.bodies.itemSelectionChanged.connect(self.update_state)
+        self.bodies.itemDoubleClicked.connect(self.connect_camera)
+        picker.addWidget(self.bodies)
+        self.steps = tip("Scan for cameras, choose a body and click Connect.")
+        picker.addWidget(self.steps)
+        layout.addWidget(self.usb_picker)
+        self.cam.progress.connect(self.progress)
         self.bridge = QWidget()
         box = QVBoxLayout(self.bridge)
         box.setContentsMargins(0, 0, 0, 0)
@@ -186,19 +211,134 @@ class CameraConnection(QDialog):
         self.status(host.camera_status)
         self.select_route()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.schedule_scan()
+
+    def schedule_scan(self):
+        self.auto_scan.stop()
+        if (
+            self.isVisible()
+            and self.route.currentData() == "usb"
+            and not self.cam.running()
+            and not self.cam.connected
+            and not self.scan_process
+            and not self.bodies.count()
+        ):
+            self.auto_scan.start(450)
+
+    def stop_scan(self):
+        self.auto_scan.stop()
+        self.poll_timer.stop()
+        if self.scan_process is not None:
+            process, self.scan_process = self.scan_process, None
+            self.reader.close()
+            process.join(0.05)
+            if process.is_alive():
+                process.terminate()
+                process.join(0.4)
+            if not process.is_alive():
+                process.close()
+
+    def scan(self):
+        from camera_worker import scan_usb
+
+        self.auto_scan.stop()
+        if (
+            not self.isVisible()
+            or self.route.currentData() != "usb"
+            or self.cam.running()
+            or self.cam.connected
+            or self.scan_process
+            or self.host.sony_busy
+            or self.host.trigger_pending
+        ):
+            return
+        self.bodies.clear()
+        self.cam.usb_report = ""
+        self.copy_usb.setText("Copy USB report")
+        self.steps.setText("Scanning USB devices…")
+        self.message.clear()
+        ctx = multiprocessing.get_context("spawn")
+        self.reader, writer = ctx.Pipe(False)
+        process = ctx.Process(target=scan_usb, args=(writer,), daemon=True)
+        try:
+            process.start()
+        except (OSError, RuntimeError):
+            self.reader.close()
+            self.show_scan([], "", "Could not start USB scan. Check setup.")
+            return
+        finally:
+            writer.close()
+        self.scan_process = process
+        self.deadline = time.monotonic() + 15
+        self.poll_timer.start(60)
+        self.update_state()
+
+    def poll_scan(self):
+        if not self.scan_process:
+            return
+        result = ([], "", "USB scan stopped. Check the cable and scan again.")
+        try:
+            if self.reader.poll():
+                result = self.reader.recv()
+            elif self.scan_process.is_alive() and time.monotonic() < self.deadline:
+                return
+        except (EOFError, OSError):
+            pass
+        self.stop_scan()
+        self.show_scan(*result)
+
+    def show_scan(self, rows, report, error):
+        self.auto_scan.stop()
+        self.cam.usb_report = report
+        self.bodies.clear()
+        for label, key in rows:
+            item = QListWidgetItem(label)
+            item.setData(Qt.UserRole, key)
+            if key is None:
+                item.setFlags(Qt.NoItemFlags)
+            self.bodies.addItem(item)
+        self.bodies.setCurrentRow(-1)
+        count = sum(key is not None for _, key in rows)
+        self.steps.setText(
+            error
+            or (
+                f"{count} available • Select a camera, then Connect."
+                if count
+                else "No controllable camera. Check PC Remote mode and scan again."
+            )
+        )
+        self.update_state()
+
+    def progress(self, session, stage):
+        if self.waiting_for_usb and session == self.cam.session:
+            self.steps.setText(
+                " → ".join(dict.fromkeys([*self.steps.text().split(" → "), stage]))
+            )
+
+    def selected_body(self):
+        items = self.bodies.selectedItems()
+        return items[0].data(Qt.UserRole) if items else None
+
     def select_route(self):
         mode = self.route.currentData()
         if not self.cam.running() and not self.cam.connected:
             self.message.setText(
                 self.host.camera_status if mode == self.cam.mode else ""
             )
+        if mode != "usb":
+            self.stop_scan()
+            self.bodies.clear()
+        else:
+            self.schedule_scan()
         self.bridge.setVisible(mode == "remote")
         self.wifi.setVisible(mode == "ftps")
         self.password.setEchoMode(QLineEdit.Password)
         self.folder_panel.setVisible(mode in ("remote", "folder"))
         self.hint.setText(
             {
-                "usb": "Close Imaging Edge and other tether apps. Connect one camera in PC Remote mode. Select Single Shooting and full-size JPEG Fine. Use PC + Camera where available.",
+                "usb": "Close Imaging Edge. Set PC Remote to USB, Single Shooting and JPEG Fine. Select a camera and click Connect or double-click its row.",
                 "ftps": "Optional transfer only • Use a private camera network. Enter the station and camera addresses before saving the certificate.",
                 "sim": "Practice Live view, settings and F8 without a camera. Sample photos are limited to local proofs.",
                 "folder": "Use the camera shutter. Select the same folder as Remote or your transfer app. Save JPEGs with unique names and no subfolders. F8 and Live view are off.",
@@ -224,22 +364,38 @@ class CameraConnection(QDialog):
             self.connect_button,
         ):
             control.setEnabled(not busy)
+        usb = self.route.currentData() == "usb"
+        self.usb_picker.setVisible(usb and not self.cam.connected)
+        self.scan_button.setEnabled(not busy and self.scan_process is None)
+        self.bodies.setEnabled(not busy and self.scan_process is None)
+        if usb:
+            self.connect_button.setEnabled(
+                not busy
+                and self.scan_process is None
+                and self.selected_body() is not None
+            )
         self.controls.setVisible(self.cam.direct and self.cam.connected)
         self.connect_button.setVisible(not busy)
         self.disconnect_button.setVisible(busy)
-        direct = self.route.currentData() in ("usb", "sim")
-        self.info.setVisible(direct and not busy)
+        self.info.setVisible(self.route.currentData() == "sim" and not busy)
         self.info.setText(
-            "On connection, open Live view for framing and settings. The first shot returns you to Review.\n\nSupported targets   •   a7 II, a7 III, a7R IV and a7R IVA\nCheck the card copy separately. Driver support needs testing on each body."
-            if self.route.currentData() == "usb"
-            else "Try the body shutter button, then compare it with F8. The simulator never opens a USB device."
+            "Try the body shutter button, then compare it with F8. The simulator never opens a USB device."
         )
         self.recover_button.setEnabled(
             not busy and not self.host.tether.archiving and not self.host.wizard
         )
 
         show_report = (
-            self.route.currentData() == "usb" and bool(self.cam.usb_report) and not busy
+            usb
+            and bool(self.cam.usb_report)
+            and not busy
+            and (
+                not self.bodies.count()
+                or any(
+                    self.bodies.item(i).data(Qt.UserRole) is None
+                    for i in range(self.bodies.count())
+                )
+            )
         )
         self.diagnostics.setVisible(show_report)
         if show_report:
@@ -271,6 +427,11 @@ class CameraConnection(QDialog):
             self.waiting_for_usb = False
             self.accept()
         if text.startswith("Disconnected"):
+            if self.waiting_for_usb:
+                self.bodies.clear()
+                self.steps.setText(self.steps.text() + " → Failed. Scan again.")
+            elif self.cam.mode == "usb":
+                self.steps.setText("Scan for cameras to reconnect.")
             self.waiting_for_usb = False
             QTimer.singleShot(120, self, self.update_state)
 
@@ -439,6 +600,9 @@ class CameraConnection(QDialog):
         ):
             self.message.setText("Wait for the previous capture to finish.")
             return
+        if mode == "usb" and (self.scan_process or self.selected_body() is None):
+            self.message.setText("Scan for cameras and select an available body first.")
+            return
         if mode == "sim" and (self.host.wizard or not self.host.preset["test"]):
             self.message.setText("Use the simulator in Test mode outside Shoot setup.")
             return
@@ -466,7 +630,14 @@ class CameraConnection(QDialog):
             self.cam.status.emit("Connecting • Wait for camera ready before shooting.")
             self.waiting_for_usb = mode == "usb"
             self.copy_usb.setText("Copy USB report")
-            self.cam.start(self.host.tether.inbox, mode)
+            if mode == "usb":
+                self.auto_scan.stop()
+                self.steps.setText("Checking selection")
+                self.cam.start(
+                    self.host.tether.inbox, mode, selection=self.selected_body()
+                )
+            else:
+                self.cam.start(self.host.tether.inbox, mode)
             if mode == "usb":
                 self.update_state()
             else:

@@ -11,17 +11,17 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("FocalCircuit Windows Setup")]
 [assembly: AssemblyProduct("FocalCircuit")]
-[assembly: AssemblyDescription("FocalCircuit 0.6.1 Beta 6.1 Direct USB installer for Windows x64")]
-[assembly: AssemblyVersion("0.6.1.601")]
-[assembly: AssemblyFileVersion("0.6.1.601")]
-[assembly: AssemblyInformationalVersion("0.6.1-beta.6.1")]
+[assembly: AssemblyDescription("FocalCircuit 0.6.1 Beta 7 Direct USB installer for Windows x64")]
+[assembly: AssemblyVersion("0.6.1.700")]
+[assembly: AssemblyFileVersion("0.6.1.700")]
+[assembly: AssemblyInformationalVersion("0.6.1-beta.7")]
 
 class Setup : Form
 {
-    const string Title = "FocalCircuit 0.6.1 Beta 6.1";
-    const string Folder = "FocalCircuit-0.6.1-Beta6.1";
-    const string Installer = "FocalCircuit-Setup-0.6.1-beta.6.1-x64.exe";
-    const string Digest = "6b1904275b3d9066044618826b0956a298a693d0eace6c7d247dcbf566fe39f2";
+    const string Title = "FocalCircuit 0.6.1 Beta 7";
+    const string Folder = "FocalCircuit-0.6.1-Beta7";
+    const string Installer = "FocalCircuit-Setup-0.6.1-beta.7-x64.exe";
+    const string Digest = "c3c17a85ba7976ba51918ee0c9bb9023c1a222276a674cceeb07bb131d862de7";
 
     static void CheckPackage()
     {

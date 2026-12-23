@@ -21,7 +21,7 @@ For each body, follow TESTER.md. Record model and firmware, negotiated USB proto
 
 Record actual sheet order, outstanding defects, operator approval and release decision.
 
-## Tester release gate · 0.6.1-beta.6.1
+## Tester release gate · 0.6.1-beta.7
 
 This is an attended engineering trial. Do not run it at a paid event until all relevant rows above pass with actual equipment. Automated coverage includes simulation, fault injection, QR decoding, file checks, a model startup check and UI actions. None of the physical rows above have been signed off.
 
@@ -52,7 +52,7 @@ For bug reports include OS, version, printer queue, media, camera body and firmw
 - With Remote showing the a7R IV or IVA shooting controls, click Refresh and verify Show Remote activates the correct window. Test maximized and restored. Open Sony Settings and verify shortcuts stop. Close it and refresh. Verify Copy Remote report omits the title, paths, IDs and photos. Try Use folder only with an existing JPEG. Confirm only a new photo enters Review, the folder stays selected and F8 and Live view are disabled.
 - In Sony Remote disable Viewer previews. Verify the physical shutter, top-row 1 in Remote, and Shutter and F8 in FocalCircuit separately. Expect exactly one JPEG each. Confirm one ARW-only transfer warns and RAW plus JPEG imports once. Check focus after the transfer.
 - Maximize FocalCircuit, disable both Sony program previews and enable Keep on top. Take three physical shots and one software shot. Confirm no Viewer or Remote window covers review, four distinct files arrive and the Live view checkbox agrees with the main one. Restart and confirm the setting. Try Show Remote, open printer settings, switch back and check that the pin resumes each time. Uncheck it and confirm normal window switching.
-- On Windows check for 0.6.1 • Beta 6.1 in the title. Test the Imaging Edge fallback with a matching Remote window and folder. Move a hand in front of the lens. Record the frame count and confirm motion visually in Window capture, then try Windows thumbnail. Toggle the Sony feed, resize and check the crop. Minimize and close Remote to test error messages. Restore one Remote window and click Reconnect. Take one shot, check return to JPEG review, then disconnect. No shortcut should run against another application.
+- On Windows check for 0.6.1 • Beta 7 in the title. Test the Imaging Edge fallback with a matching Remote window and folder. Move a hand in front of the lens. Record the frame count and confirm motion visually in Window capture, then try Windows thumbnail. Toggle the Sony feed, resize and check the crop. Minimize and close Remote to test error messages. Restore one Remote window and click Reconnect. Take one shot, check return to JPEG review, then disconnect. No shortcut should run against another application.
 - Click both printer lights. Check that both selections remain after refresh. Open each driver's preferences, change paper and check the reported size and margins. Restore the correct stock before testing.
 - Search Photos by name and filter queued, skipped, completed and reprinted jobs. Confirm the selected preview always matches and browsing never prints.
 
@@ -64,3 +64,7 @@ For bug reports include OS, version, printer queue, media, camera body and firmw
 - Remove one printer from service. Redirect one order, then all waiting orders. Confirm old system submissions remain under operator control. Record every physical sheet.
 - Simulate a spoiled print with a completed order. Replace only the affected photo, then only the QR. Confirm no new upload. Restore the printer after a verified clean sheet and return to Automatic.
 - In a test shoot set a custom hotkey, trigger it once and hold it. Count actual exposures. Repeat with the physical camera shutter. Check the saved PNG placement and opacity, hide it for one capture and restore it.
+
+### USB selection checks
+
+Test automatic and manual scans, two distinct cameras, a missing camera after selection, duplicate models without identifiers, and a blocked interface. Verify no shutter or control session starts during scanning. Confirm one JPEG from the selected body and no action on the other. Test route changes while scanning and reconnect after sleep. Record actual results before using at an event.

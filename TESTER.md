@@ -1,16 +1,21 @@
-# FocalCircuit 0.6.1 Beta 6.1 • Direct USB trial
+# FocalCircuit 0.6.1 Beta 7 • Direct USB trial
 
 Use this build for an attended test on Windows x64. The Windows driver and physical cameras still need qualification. Close other versions before connecting. This beta uses its own shortcut and **Pictures\FocalCircuit-USB-Beta** for settings, orders and originals. It starts in **Test**, with no account or printer required.
 
-[**Download FocalCircuit-Setup-0.6.1-beta.6.1-x64.exe for Windows x64**](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.6.1/FocalCircuit-Setup-0.6.1-beta.6.1-x64.exe) · [EXE checksum](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.6.1/FocalCircuit-Setup-0.6.1-beta.6.1-x64.exe.sha256) · [Manual setup ZIP](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.6.1/FocalCircuit-Windows-x64-Setup-0.6.1-beta.6.1.zip) · [Checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.6.1/SHA256SUMS)
+[**Download FocalCircuit-Setup-0.6.1-beta.7-x64.exe for Windows x64**](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.7/FocalCircuit-Setup-0.6.1-beta.7-x64.exe) · [EXE checksum](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.7/FocalCircuit-Setup-0.6.1-beta.7-x64.exe.sha256) · [Manual setup ZIP](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.7/FocalCircuit-Windows-x64-Setup-0.6.1-beta.7.zip) · [Checksums](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.7/SHA256SUMS)
 
-Read [the software terms](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.6.1/SOFTWARE-TERMS.md) and [third-party notices](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.6.1/THIRD-PARTY.md). For step-by-step help, see the [operator guide](https://github.com/rbrtbiehl/FocalCircuit/blob/v0.6.1-beta.6.1/GUIDE.md) and [hardware checklist](https://github.com/rbrtbiehl/FocalCircuit/blob/v0.6.1-beta.6.1/QUALIFICATION.md). [Beta 2](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.2) remains available for rollback.
+Read [the software terms](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.7/SOFTWARE-TERMS.md) and [third-party notices](https://github.com/rbrtbiehl/FocalCircuit/releases/download/v0.6.1-beta.7/THIRD-PARTY.md). For step-by-step help, see the [operator guide](https://github.com/rbrtbiehl/FocalCircuit/blob/v0.6.1-beta.7/GUIDE.md) and [hardware checklist](https://github.com/rbrtbiehl/FocalCircuit/blob/v0.6.1-beta.7/QUALIFICATION.md). [Beta 2](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.2) remains available for rollback.
 
-## What changed in Beta 6.1
+## Beta 7 camera selection
 
-Direct USB reports now identify the connection stage, include the Windows inventory if a scan fails and show generic Sony Remote Control Camera entries. Camera settings failures are reported separately. Folder and Imaging Edge connections show **Listening for new JPEGs** when ready. These changes improve diagnosis. Physical camera compatibility still needs testing.
+1. Close Imaging Edge Remote and other tether apps. On the a7R IV or IVA choose Network → PC Remote Function, enable PC Remote and choose USB. Connect with a USB data cable.
+2. Open **Camera → Direct USB**. The camera list scans automatically. Click **Scan for cameras** to refresh after plugging in a body. Scanning does not start a remote shooting session.
+3. Select a row and click **Connect**, or double-click the row. Watch the panel check the selection, open USB, start PC Remote and read settings. Wait for **Camera ready**. Take one physical test shot and confirm the full JPEG arrives before trying Live view or F8.
+4. **Windows only** means Windows recognizes the device but the camera interface is unavailable. Disabled rows cannot be opened. Use **Copy USB report** with the displayed error. Keep your current driver installed.
 
-Download this installer directly. The older Beta 6 updater cannot recognize dotted beta versions. Use the new **FocalCircuit 0.6.1 Beta 6.1** shortcut. Keep [Beta 6](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.6) for rollback.
+Only one session runs at a time. An eight-character identifier helps distinguish bodies when a serial is available. It is derived locally and the USB report omits it. For **Model only**, the camera does not provide a serial. A replacement of the same model cannot be distinguished. Connect one body at a time if uncertain. After swapping cameras, scan again. Disconnect before switching sources.
+
+Use the Beta 7 desktop shortcut after installation. Keep [Beta 6.1](https://github.com/rbrtbiehl/FocalCircuit/releases/tag/v0.6.1-beta.6.1) for rollback. The physical Sony camera workflow requires field testing.
 
 ## Imaging Edge connection
 
@@ -24,12 +29,12 @@ For **Direct USB**, disconnect the bridge or folder first and close Sony Remote.
 
 ## Install
 
-1. Close any running station. Back up the USB beta archive in Pictures\FocalCircuit-USB-Beta. Betas 3 through 6.1 share that archive. The older Beta 2 archive is separate.
-2. Check the unsigned **FocalCircuit-Setup-0.6.1-beta.6.1-x64.exe** against its **.sha256** file. In PowerShell run `Get-FileHash .\FocalCircuit-Setup-0.6.1-beta.6.1-x64.exe` in the download folder and compare the full hash. Stop if they differ.
+1. Close any running station. Back up the USB beta archive in Pictures\FocalCircuit-USB-Beta. Betas 3 through 7 share that archive. The older Beta 2 archive is separate.
+2. Check the unsigned **FocalCircuit-Setup-0.6.1-beta.7-x64.exe** against its **.sha256** file. In PowerShell run `Get-FileHash .\FocalCircuit-Setup-0.6.1-beta.7-x64.exe` in the download folder and compare the full hash. Stop if they differ.
 3. Run the installer and review the terms and third-party notices. Click **Accept and install**.
 4. Setup looks for standard 64-bit CPython 3.12, 3.13 or 3.14 with pip. If asked, click **Download Python 3.14 x64**, run the installer from [Python.org](https://www.python.org/downloads/release/python-31411/) and choose **Install Now**. Leave FocalCircuit setup open, then click **Check again**. The Python launcher and PATH changes are optional.
 5. Stay online while setup installs the libraries, checks the Google model and tests a simulated photo and proof. **Retry** repeats the checks after a failure. For details use **Open setup folder** and read **setup.log**.
-6. Use the **FocalCircuit 0.6.1 Beta 6.1** desktop shortcut for future launches. Keep Python installed.
+6. Use the **FocalCircuit 0.6.1 Beta 7** desktop shortcut for future launches. Keep Python installed.
 
 For the manual package, verify the ZIP against SHA256SUMS. Extract the manual ZIP into a fresh writable folder. Read SOFTWARE-TERMS.md and THIRD-PARTY.md. Run **Setup.cmd**. If a prerequisite is missing, press **D** to open its download or help page, complete the installation, then press **R** to check again. After the self-test passes, open **FocalCircuit.cmd**. This version creates no shortcut.
 
@@ -43,7 +48,7 @@ For the manual package, verify the ZIP against SHA256SUMS. Extract the manual ZI
 
 1. Start with the a7R IV or IVA. Repeat for a7 III and a7 II. Close Imaging Edge, Viewer, Remote, other tether tools and photo importers. Connect a single powered body directly by USB data cable. Leave the stock Windows driver installed.
 2. Use stills, **Single Shooting**, **JPEG Fine**, full size. On II and III select USB Connection → PC Remote. On IV or IVA turn Ctrl w/ Smartphone off, then in Network → PC Remote Function set PC Remote to On and PC Remote Cnct Method to USB. Where available choose PC+Camera, Original and JPEG Only transfer. Check that the card retains each photo. Avoid RAW transfers, bursts and guest photos during this trial.
-3. Choose **Camera → Direct USB → Connect**. Check the reported model. Take ten different photos using the physical shutter alone. Check one unchanged original and one Review per shot, rotation, resolution and card copies. The active review stays selected while later photos queue. Check **Photos** for all entries.
+3. Choose **Camera → Direct USB → Scan for cameras → select a body → Connect**. Check the reported model. Take ten different photos using the physical shutter alone. Check one unchanged original and one Review per shot, rotation, resolution and card copies. The active review stays selected while later photos queue. Check **Photos** for all entries.
 4. Open **Live view** and check movement. Change a supported setting, confirm on the body and restore it. Click **Read settings** after changing a dial. Press **F8** once and wait for the JPEG. Repeat ten times separately. Do not mix the two shutters during a request. Test failed focus and sleep. Never repeat an uncertain exposure automatically.
 5. Compare time from shutter to visible review with the previous workflow. Test ten rapid physical shots, reconnect, a cable interruption with non-sensitive images, restart and reused names. Record counts and the slowest delay in QUALIFICATION.md. Stop on a missing, repeated or misrouted photo.
 
@@ -53,4 +58,4 @@ Check **Photos** and the card first. The local **camera-inbox** contains the tra
 
 For another tether utility choose **Watch a folder**. For the original bridge choose **Imaging Edge** and match its Remote window and destination. **Wireless** is an optional FTPS receiver for compatible bodies. See GUIDE.md for setup. Disconnect one source before starting another.
 
-To go back, finish transfers and exit Beta 6.1. Open the previous shortcut. Betas 3 through 6.1 share the USB beta archive. Beta 2 uses a separate archive. Avoid reusing a live event filename prefix across builds. Keep the beta archive until all test shots are reconciled.
+To go back, finish transfers and exit Beta 7. Open the previous shortcut. Betas 3 through 7 share the USB beta archive. Beta 2 uses a separate archive. Avoid reusing a live event filename prefix across builds. Keep the beta archive until all test shots are reconciled.

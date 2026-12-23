@@ -2,7 +2,7 @@
 
 ## Start here
 
-**FocalCircuit 0.6.1 • Beta 6.1 for Windows x64.** Open **Setup tips** on the main toolbar for the Windows checklist. Click a camera or printer light for its connection settings. **Updates** checks for a new Windows release.
+**FocalCircuit 0.6.1 • Beta 7 for Windows x64.** Open **Setup tips** on the main toolbar for the Windows checklist. Click a camera or printer light for its connection settings. **Updates** checks for a new Windows release.
 
 FocalCircuit is a test build for attended event photography. Press **F1** anywhere to open this guide. Search by keyword, select a topic and press Enter to find the next occurrence. Hover over a control for a short explanation.
 
@@ -30,7 +30,7 @@ Use Windows x64 with internet access for setup. The installer checks for standar
 
 1. **Start safely.** The station opens in Test. For a paper-free rehearsal click New test shot, then Create test proofs. Check Print queue for Done. Choose **Print only** for physical photos without a website. Use **Live** only when the WordPress account and public photo hosting are ready.
 2. **Choose a source.** Use Camera → Simulator to rehearse without equipment. For Direct USB, quit Imaging Edge and all tether apps. Connect one powered body in USB PC Remote mode. Set stills, JPEG Fine, full size and Single Shooting.
-3. **Connect.** Choose Camera → Direct USB → Connect. Wait for the body name. Try the camera shutter, then Live view and F8 separately. Finish or skip each review before Shoot setup.
+3. **Connect.** Choose Camera → Direct USB → Scan for cameras → select a body → Connect. Wait for the body name. Try the camera shutter, then Live view and F8 separately. Finish or skip each review before Shoot setup.
 
 4. **Identify each printer.** Install the Canon driver for each printer. Click Printers or a printer light. Check the port and driver under the list. Use System printers to name queues Booth A and Booth B. On Windows 10 look in Settings → Devices → Printers & scanners. Test one device at a time to match each label to its physical tray.
 5. **Load matching stock.** Use 4x6 by default or 5x7 for the whole shoot. Check Photo Paper Plus Glossy II, color, Standard, borderless, one copy and single-sided printing in Printing preferences for each queue. Select the pool, then Check media and queues. The software cannot see paper or ink.
@@ -47,6 +47,13 @@ This beta stores settings and photos separately under **Pictures/FocalCircuit-US
 **Direct USB.** Close Imaging Edge and any other import utility. Connect one supported target in stills mode and choose Single Shooting, full-size JPEG Fine. On [a7 II](https://helpguide.sony.net/ilc/1450/v1/en/contents/TP0000226675.html) and [a7 III](https://helpguide.sony.net/ilc/1720/v1/en/contents/TP0001667702.html) use USB Connection → PC Remote. On [a7R IV](https://helpguide.sony.net/ilc/1930/v1/en/contents/TP0002728092.html) or [IVA](https://helpguide.sony.net/ilc/2060/v1/en/contents/TP0002728092.html) choose Network → PC Remote Function and USB. Select PC+Camera, Original and JPEG Only for RAW+JPEG where available. Verify card backup. AlphaWire discovery can send local network discovery traffic. Only a single recognized USB body is opened. No driver is replaced.
 
 On an a7R IV or IVA, turn **Ctrl w/ Smartphone** off and check both **PC Remote → On** and **PC Remote Cnct Method → USB**. Sony Remote can also use Wi-Fi. Direct USB requires a USB connection.
+
+1. Close Imaging Edge Remote and other tether apps. On the a7R IV or IVA choose Network → PC Remote Function, enable PC Remote and choose USB. Connect with a USB data cable.
+2. Open **Camera → Direct USB**. The camera list scans automatically. Click **Scan for cameras** to refresh after plugging in a body. Scanning does not start a remote shooting session.
+3. Select a row and click **Connect**, or double-click the row. Watch the panel check the selection, open USB, start PC Remote and read settings. Wait for **Camera ready**. Take one physical test shot and confirm the full JPEG arrives before trying Live view or F8.
+4. **Windows only** means Windows recognizes the device but the camera interface is unavailable. Disabled rows cannot be opened. Use **Copy USB report** with the displayed error. Keep your current driver installed.
+
+Only one session runs at a time. An eight-character identifier helps distinguish bodies when a serial is available. It is derived locally and the USB report omits it. For **Model only**, the camera does not provide a serial. A replacement of the same model cannot be distinguished. Connect one body at a time if uncertain. After swapping cameras, scan again. Disconnect before switching sources.
 
 **If Windows and FocalCircuit disagree.** Leave the working Sony driver installed. The Camera panel stays open after a failed USB scan. **Copy USB report** copies a local summary without serial numbers, network addresses or filenames. If Windows sees the body but Direct USB cannot open it, let all transfers finish, unplug and reconnect once. If needed, open Sony Remote, click **Use Imaging Edge bridge**, select the matching Remote window and JPEG folder, and connect. The bridge requires Remote to stay open. No driver change is needed to use the bridge.
 
@@ -248,4 +255,4 @@ If all queues are unavailable, wait for a healthy printer and retry the unsubmit
 
 ## Updates and rollback
 
-Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit-USB-Beta. Use the named FocalCircuit installer from GitHub Releases and verify the matching checksum. Follow [the installer steps](TESTER.md). Keep the old folder for rollback. Betas 3 through 6.1 use the same USB beta archive. Run only one station at a time.
+Finish jobs, disconnect the camera, close the app and back up Pictures\FocalCircuit-USB-Beta. Use the named FocalCircuit installer from GitHub Releases and verify the matching checksum. Follow [the installer steps](TESTER.md). Keep the old folder for rollback. Betas 3 through 7 use the same USB beta archive. Run only one station at a time.

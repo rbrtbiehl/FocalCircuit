@@ -203,6 +203,28 @@ class WireTests(unittest.TestCase):
 
 
 class OperatorTests(unittest.TestCase):
+    def test_usb_selection_required_and_rescan_invalidates(self):
+        h = self.h
+        panel = CameraConnection(h)
+        key = ("ILCE-7RM4A", "opaque")
+        with patch.object(h.cam, "start") as start:
+            panel.connect_camera()
+            start.assert_not_called()
+            panel.show_scan([("Windows only", None), ("Sony", key)], "test", "")
+            self.assertFalse(panel.connect_button.isEnabled())
+            self.assertFalse(bool(panel.bodies.item(0).flags() & Qt.ItemIsEnabled))
+            panel.bodies.setCurrentRow(1)
+            self.assertTrue(panel.connect_button.isEnabled())
+            panel.show_scan([], "test", "")
+            self.assertFalse(panel.connect_button.isEnabled())
+            panel.show_scan([("Sony", key)], "test", "")
+            panel.bodies.setCurrentRow(0)
+            panel.connect_camera()
+            start.assert_called_once_with(h.tether.inbox, "usb", selection=key)
+            h.cam.progress.emit(h.cam.session, "Opening PC Remote session")
+            self.assertIn("PC Remote", panel.steps.text())
+        panel.reject()
+
     def setUp(self):
         self.app = QApplication.instance() or QApplication([])
         self.tmp = tempfile.TemporaryDirectory()
@@ -237,13 +259,16 @@ class OperatorTests(unittest.TestCase):
             patch.object(h.cam, "start"),
             patch("sony_windows.remote_windows", return_value=[]),
         ):
+            panel.show_scan([("Sony", ("ILCE-7RM4", ""))], "", "")
+            panel.bodies.setCurrentRow(0)
             panel.connect_camera()
             self.assertTrue(panel.isVisible())
             h.cam.usb_report = "Windows Sony USB devices: 054C:0CCC ILCE-7RM4 (libusbK)"
             h.cam.status.emit("Disconnected • Windows sees ILCE-7RM4")
             self.wait(lambda: panel.copy_usb.isVisible())
             self.assertIn("054C:0CCC", panel.usb_details.text())
-            self.assertTrue(panel.connect_button.isEnabled())
+            self.assertFalse(panel.connect_button.isEnabled())
+            self.assertTrue(panel.scan_button.isEnabled())
             self.assertTrue(panel.use_bridge.isVisible())
             panel.use_bridge.click()
             self.assertEqual(panel.route.currentData(), "remote")
